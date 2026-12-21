@@ -1,6 +1,6 @@
 # User flows: customer chat and ops console
 
-Status: approved 2026-12-21. Decisions: bilingual first message, demo start page with the ops passcode shown, no translation in console, calm modern look, small animations, automatic light and dark mode.
+Status: approved 2026-12-21. Decisions: bilingual first message, demo start page with the ops passcode shown, no translation in console, calm modern look, small animations. Updated 2026-12-21: light mode is the default (dark kept as an option); console split into Conversations and Metrics tabs to cut clutter.
 API: docs/api.md. States are the ones in docs/design.md: `new, contacted, collecting, confirming, writing, resolved`, side states `human, closed, opted_out, failed`.
 
 ## 1. Customer chat (mobile first)
@@ -55,22 +55,31 @@ Hindi (Devanagari), Tamil script, Hinglish (Roman) and English all render in the
 
 ```mermaid
 flowchart LR
-  M[Metrics strip] --- L[Conversation list<br/>filters: state, reason, brand, language]
-  L --> V[Conversation view<br/>chat + shipment card + timeline]
+  S[Sign in: passcode] --> L[Conversations tab: list<br/>Needs you / All, Filters panel]
+  L --> V[Conversation view<br/>chat with timeline events inline]
+  S --> M[Metrics tab]
   V --> T[Take over: bot pauses, desk composer opens]
   T --> HB[Hand back: bot resumes]
   V --> W[Needs-attention reasons: no reply, failed write, abuse, takeover asked]
 ```
 
-- **Default view**: the "Needs a human" queue first, labelled by `attention_reason`: waiting for the desk (`no_reply`, `write_unknown`) above desk is handling (`desk_active`); then live chats, newest first.
+- **Layout**: two panes, list on the left and the open conversation on the right; Metrics is its own tab. When nothing needs a person the right pane shows "All caught up".
+- **Sign in**: one passcode field; a wrong passcode keeps the text and says how to fix it.
+- **Default view**: the "Needs you" queue first, labelled by `attention_reason`: waiting for the desk (`no_reply`, `write_unknown`) above desk is handling (`desk_active`); then live chats, newest first.
 - **List row**: masked phone (98xxxxxx21), customer first name, brand, reason, language, state badge, last message time.
-- **Conversation view**: the same chat the customer sees (original text, no translation; each customer message carries the agent's understood intent in English, e.g. "Re-attempt: tomorrow evening"), plus a shipment card (AWB, brand, COD amount, attempt no., courier remark) and the timeline (NDR in, messages, writes with result, reminders, takeover).
+- **Conversation view**: the same chat the customer sees (original text, no translation; each customer message carries the agent's understood intent in English, e.g. "Re-attempt: tomorrow evening"), with the shipment facts in one line under the name (brand, COD amount, reason, language, masked phone) and timeline events (NDR in, writes with result, reminders, takeover) shown inline between messages at the time they happened.
 - **Takeover**: one button, or just send a message (sending takes over automatically); while the desk holds it the bot sends nothing. The row and the chat show "Desk is handling this"; no per-agent login in the pilot.
 - **Automated test chats** (`source: eval`, `read_only`): visible with an "Automated test" tag; takeover, hand back and the composer are disabled so graders' runs can't be broken.
-- **Metrics**: contacted, resolved, rescued %, median time to resolve, cost per rescue; filters apply to metrics too. Rescued = resolved by re-attempt, address update or prepaid; RTO and opt-out are resolved, not rescued.
+- **Filters**: a panel under the list with state, why it failed, brand and language; Clear resets them.
+- **Metrics**: one sentence ("171 parcels rescued out of 412 customers reached"), then a funnel table: contacted, replied, resolved, rescued %, median time to resolve, cost per rescue; filters apply to metrics too. Rescued = resolved by re-attempt, address update or prepaid; RTO and opt-out are resolved, not rescued.
 
 ## 3. Demo start page
-Landing page at `/`: one line on what this is; pick a failure reason and a language, press "Start as customer" (creates a fresh sandbox NDR via `POST /api/demo/conversations`, opens `/chat/{conversation_id}`); one "Open ops console" button (`/console`, passcode login; the passcode is printed on this page for judges). Daily demo cap shows a friendly message.
+Landing page at `/`, which also works as the homepage: one line on what this is; pick a failure reason and a language, press "Start as customer" (creates a fresh sandbox NDR via `POST /api/demo/conversations`, opens `/chat/{conversation_id}`); one "Open ops console" button (`/console`, passcode login; the passcode is printed on this page for judges). Daily demo cap shows a friendly message. Below it, "How it works" in three steps (a delivery fails; they pick a fix in chat; the desk sees only what needs a person), each with a line drawing.
+
+### Chat link problems
+- **Closed**: the order is already sorted; say so and point to the courier's SMS for anything new.
+- **Not found**: ask them to open the link from their latest message again.
+- **Offline**: keep the chat, show the unsent message as "Not sent yet" and send it when the connection is back.
 
 ## 4. End-to-end check list (each must be demoable)
 1. NDR arrives → first message → reply → confirm → write-back → resolved (shown in both screens).
