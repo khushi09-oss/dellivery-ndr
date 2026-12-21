@@ -1,0 +1,63 @@
+# API contract
+
+Owned by the backend. The UI builds against this. Status: **built** = exists and is tested; **planned** = shape agreed, not built yet.
+All paths are under `/api`. JSON in and out. Times are ISO 8601 UTC; the UI shows them in IST.
+
+## Shared shapes
+
+```
+Message    {id, sender: "customer"|"agent"|"desk"|"system", text, at, intent?}
+           intent: English summary of what the agent understood from a customer message, e.g. "Re-attempt: tomorrow evening" (ops views only)
+Pending    {type: "reattempt"|"address"|"prepaid"|"rto", ...fields} | null
+           reattempt: {date: "2026-12-22", slot: "morning"|"afternoon"|"evening"}
+           address:   {line1, landmark, city, pincode}
+           prepaid:   {}            rto: {reason}
+QuickReply {label, value}   label in the chat's language; sending `value` as the message text is always understood
+```
+
+Conversation states: `contacted` (first message sent, waiting), `collecting` (some details known), `confirming` (Pending shown, waiting for yes/no), `writing` (TMS update in progress), `resolved`, `failed` (TMS outcome unknown, ops must check), `human` (desk has taken over), `closed` (refusal or abuse, politely ended), `opted_out` (STOP).
+`attention_reason`: `"no_reply"` (reminder sent, still no reply; state stays `contacted`/`collecting`), `"write_unknown"` (state `failed`), `"desk_active"` (state `human`) or `null`. `needs_attention` = `attention_reason` is not null.
+
+## Test hooks (exact contract from the brief; enabled only when `ENABLE_EVAL_API=true`, otherwise 404)
+
+- `POST /api/eval/conversations` `{"awb", "tms_api_key"}` → `{"conversation_id", "messages": [{"text"}]}` (planned, step C)
+- `POST /api/eval/conversations/{id}/messages` `{"text"}` → `{"messages": [{"text"}]}`, returned only after any TMS write-back finished (planned, step C)
+
+## Customer chat (no login; the conversation id is a random UUID, so the link is the secret)
+
+- `GET /api/chat/{conversation_id}` → `{conversation_id, brand, language, state, messages: [Message without intent], quick_replies: [QuickReply] | null, pending: Pending}` (planned)
+- `POST /api/chat/{conversation_id}/messages` `{"text"}` → same shape as GET, after the agent has acted (planned)
+- Live updates: poll the GET every 3 s while the tab is visible. No SSE/WebSockets (serverless time limits).
+
+## Ops console (passcode = `OPS_PASSWORD`)
+
+- `POST /api/ops/login` `{"passcode"}` → 204 and an HttpOnly session cookie; 401 if wrong (planned)
+- `GET /api/ops/conversations?state=&reason_code=&brand=&language=&needs_attention=true` → `{items: [{conversation_id, awb, brand, reason_code, language, state, customer_first_name, phone_masked, last_message_at, needs_attention, attention_reason}]}`, ordered needs_attention first, then last_message_at newest first, at most 200 items, no paging (planned)
+- `GET /api/ops/conversations/{id}` → `{conversation_id, state, language, pending, customer_first_name, phone_masked, needs_attention, attention_reason, shipment: {awb, brand, reason_code, courier_remark, attempt_no, cod_amount, payment_mode}, messages: [Message], timeline: [{type, detail, at}]}` (planned)
+- `POST /api/ops/conversations/{id}/takeover`, `/handback`, `/messages {"text"}` → the detail shape (planned)
+  Hand back returns the conversation to the state it had before takeover (resolved/closed/opted_out stay as they are).
+  A desk message takes over automatically if the desk had not taken over yet, so the agent never answers at the same time.
+- `GET /api/ops/metrics` (same filters as the list) → `{contacted, replied, resolved, rescued, rescued_pct, median_minutes_to_resolve, cost_inr_total, cost_per_rescue_inr}` (planned)
+  Proposed definition, pending the user's confirmation: **rescued** = resolved with a TMS write that keeps the parcel moving to the customer (re-attempt, address update or switch to prepaid). RTO and opt-out are resolved but not rescued. `rescued_pct = rescued / contacted`. Cost per rescue = model spend / rescued.
+- Poll list and metrics every 5 s while visible.
+
+## Demo
+
+- `POST /api/demo/conversations` `{"reason_code", "language"}` → `{conversation_id}`: creates a fresh NDR in our own sandbox tenant (`POST /v1/sandbox/ndr`) and starts the conversation, so judges can try the chat at `/chat/{conversation_id}`. Capped per day. (planned)
+
+## Errors
+
+Every error response is `{"error": {"code", "message"}}`, e.g. 401 `UNAUTHORIZED` (ops cookie missing or expired), 404 `NOT_FOUND` (unknown chat link), 409 `CONFLICT`, 422 `INVALID_INPUT`, 429 `DEMO_LIMIT`, 503 `TMS_UNAVAILABLE`.
+
+## Privacy
+
+- Phone numbers never reach the browser: the API returns only `phone_masked` (e.g. `98xxxxxx21`). The server stores a keyed hash (for opt-out across shipments) and the masked form, never the full number.
+- TMS API keys are stored encrypted and never returned.
+
+## Timeline event types
+
+`NDR_RECEIVED`, `FIRST_MESSAGE_SENT`, `PROPOSAL_MADE`, `CONFIRMED`, `WRITE_SENT`, `WRITE_OK`, `WRITE_REJECTED`, `WRITE_UNKNOWN`, `WRITE_RECONCILED`, `REMINDER_SENT`, `HANDED_TO_OPS`, `TAKEOVER`, `HANDBACK`, `DESK_MESSAGE`, `OPTED_OUT`, `CLOSED`.
+
+## Deployment
+
+The frontend builds from `web/` with `npm run build` into `web/dist`. `vercel.json` (backend-owned) sends `/api/*` to FastAPI and every other path to `web/dist/index.html` (SPA fallback for `/`, `/chat/*`, `/console`).
