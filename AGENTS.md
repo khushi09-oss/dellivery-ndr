@@ -4,7 +4,7 @@ Project: AI agent that rescues failed COD deliveries over a web chat.
 Read docs/PRD.md and docs/design.md before changing code.
 
 ## Rules
-- All TMS calls go through tms/. Never call it directly elsewhere.
+- All TMS calls go through app/tms/. Never call it directly elsewhere.
 - No write without customer confirmation (opt-out is immediate).
 - Every write has a stored Idempotency-Key, reused on retry.
 - The model never calls write endpoints; workflow code does.
