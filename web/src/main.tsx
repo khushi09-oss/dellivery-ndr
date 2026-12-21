@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./tokens.css";
 import "./base.css";
@@ -14,6 +14,13 @@ if (theme === "dark" || theme === "light") document.documentElement.dataset.them
 
 function App() {
   const path = usePath().split("?")[0];
+  // after an in-app page change, start screen readers and the keyboard at the new page's heading
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    const t = setTimeout(() => { const h = document.querySelector<HTMLElement>("h1"); if (h) { h.tabIndex = -1; h.focus(); } }, 50);
+    return () => clearTimeout(t);
+  }, [path]);
   const chat = path.match(/^\/chat\/([^/]+)\/?$/);
   if (chat) return <Chat id={decodeURIComponent(chat[1])} />;
   if (path === "/console" || path === "/console/metrics") return <Console tab={path.endsWith("/metrics") ? "metrics" : "conversations"} />;

@@ -8,7 +8,8 @@
     "dev:mock": "vite --mode mock",
     "build": "tsc --noEmit && vite build",
     "build:mock": "tsc --noEmit && vite build --mode mock",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check": "node src/mocks/script.check.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

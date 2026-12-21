@@ -64,13 +64,13 @@ const LINES: Record<string, Record<Lang, string>> = {
 export const T = (L: Lang, key: string, vars: Record<string, string> = {}) =>
   Object.entries(vars).reduce((s, [k, v]) => s.replace(`{${k}}`, v), LINES[key]?.[L] ?? LINES[key]?.en ?? key);
 
-const q = (L: Lang, key: string, value: string): QuickReply => ({ label: T(L, key), value });
-export const yesNo = (L: Lang) => [q(L, "yes", "yes"), q(L, "change", "change")];
+const q = (L: Lang, key: string): QuickReply => ({ label: T(L, key), value: T(L, key) });
+export const yesNo = (L: Lang) => [q(L, "yes"), q(L, "change")];
 export function chips(L: Lang, reason: ReasonCode): QuickReply[] | null {
   if (reason === "ADDRESS_ISSUE") return null;
-  if (reason === "COD_NOT_READY") return [q(L, "payOnline", "pay online"), q(L, "newDay", "tomorrow"), q(L, "returnIt", "return it")];
-  const days = [q(L, "tmrMorning", "tomorrow morning"), q(L, "tmrEvening", "tomorrow evening"), q(L, "dayAfterMorning", "day after tomorrow morning")];
-  return reason === "CUSTOMER_REFUSED" ? [...days.slice(0, 2), q(L, "returnIt", "return it")] : days;
+  if (reason === "COD_NOT_READY") return [q(L, "payOnline"), q(L, "newDay"), q(L, "returnIt")];
+  const days = [q(L, "tmrMorning"), q(L, "tmrEvening"), q(L, "dayAfterMorning")];
+  return reason === "CUSTOMER_REFUSED" ? [...days.slice(0, 2), q(L, "returnIt")] : days;
 }
 
 /** Today in IST plus n days, as YYYY-MM-DD. */
@@ -83,9 +83,11 @@ export function parse(raw: string) {
   const dayAfter = has(t, ["day after", "parso", "parson", "परसों", "நாளை மறுநாள்", "மறுநாள்"]);
   return {
     stop: /^(stop|unsubscribe|band karo|रोकें|बंद करो|நிறுத்து)$/.test(t),
-    yes: /^(yes|y|ok|okay|haan|han|ha|sahi|correct|confirm|हाँ|हां|ஆம்|சரி)\b/.test(t) || has(t, ["yes", "haan", "हाँ", "ஆம்"]),
-    no: /^(no|change|badlo|nahi|नहीं|बदलें|இல்லை|மாற்று)\b/.test(t),
-    prepaid: has(t, ["pay online", "online", "prepaid", "upi", "ऑनलाइन", "ஆன்லைன்"]),
+    // \b only knows ASCII letters, so Hindi and Tamil words are matched by prefix
+    yes: /^(yes|y|ok|okay|haan|han|ha|sahi|correct|confirm)\b/.test(t) || ["हाँ", "हां", "ஆம்", "சரி"].some((w) => t.startsWith(w)) || has(t, ["yes", "haan"]),
+    no: /^(no|change|badlo|nahi)\b/.test(t) || ["नहीं", "बदल", "இல்லை", "மாற்று"].some((w) => t.startsWith(w)),
+    newDay: has(t, ["pick a new day", "new day", "naya din", "नया दिन", "புதிய நாள்"]),
+    prepaid: has(t, ["pay online", "online", "prepaid", "upi", "ऑनलाइन", "ஆன்லைன", "செலுத்து"]),
     rto: has(t, ["return", "wapas", "वापस", "திருப்பி", "cancel", "don't want", "nahi chahiye", "नहीं चाहिए", "வேண்டாம்"]),
     date: dayAfter ? ist(2) : has(t, ["tomorrow", "tmrw", "kal", "कल", "நாளை"]) ? ist(1) : has(t, ["today", "aaj", "आज", "இன்று"]) ? ist(0) : undefined,
     slot: has(t, ["morning", "subah", "सुबह", "காலை"]) ? ("morning" as const)

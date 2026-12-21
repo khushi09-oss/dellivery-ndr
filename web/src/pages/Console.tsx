@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, MOCK, type Detail, type Filters, type ListItem, type Metrics as MetricsData, type TimelineEvent } from "../api";
-import { ATTENTION, LANGS, REASONS, STATES, inr, onLink, timeOf, usePoll, whenOf } from "../lib";
+import { ATTENTION, LANGS, REASONS, STATES, htmlLang, inr, onLink, timeOf, usePoll, whenOf } from "../lib";
 
 type Tab = "conversations" | "metrics";
 
@@ -39,6 +39,7 @@ function Login({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy || !code.trim()) return;
     setBusy(true); setError("");
     try { await api.login(code.trim()); onDone(); }
     catch (err) { setError(err instanceof ApiError && err.status === 401 ? "That passcode didn’t work. Check it on the start page and try again." : "Couldn’t reach the server. Try again in a moment."); }
@@ -55,7 +56,7 @@ function Login({ onDone }: { onDone: () => void }) {
         <input id="passcode" className="input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} autoFocus
           aria-invalid={error ? true : undefined} aria-describedby={error ? "passcode-error" : undefined} />
         {error && <p id="passcode-error" className="field-error" role="alert">{error}</p>}
-        <button className="btn btn--primary btn--lg" disabled={busy || !code.trim()}>{busy ? "Signing in…" : "Sign in"}</button>
+        <button className="btn btn--primary btn--lg" aria-disabled={busy || !code.trim() || undefined}>{busy ? "Signing in…" : "Sign in"}</button>
         <a className="linkish" href="/" onClick={onLink}>Back to start</a>
       </form>
     </main>
@@ -81,7 +82,10 @@ function Conversations({ filters, setFilters, onAuthError }: { filters: Filters;
   }, 5000, [view, JSON.stringify(filters)]);
 
   const open = (cid: string | null) => {
+    const was = openId;
     setOpenId(cid);
+    // on a phone the list was hidden: give focus back to the row that opened it
+    if (!cid && was) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-id="${CSS.escape(was)}"]`)?.focus());
     const u = new URL(location.href);
     if (cid) u.searchParams.set("c", cid); else u.searchParams.delete("c");
     history.replaceState(null, "", u);
@@ -93,7 +97,8 @@ function Conversations({ filters, setFilters, onAuthError }: { filters: Filters;
 
   return (
     <div className="panes" data-open={openId ? "true" : "false"}>
-      <nav className="pane" aria-label="Conversations">
+      <section className="pane" aria-label="Conversations">
+        <h1 className="visually-hidden">Conversations</h1>
         <div className="list-head">
           <div className="seg" role="group" aria-label="Show">
             <button aria-pressed={view === "needs"} onClick={() => setView("needs")}>Needs you{needsCount > 0 && <span className="count">{needsCount}</span>}</button>
@@ -114,7 +119,7 @@ function Conversations({ filters, setFilters, onAuthError }: { filters: Filters;
             <ul className="list">
               {items.map((i) => (
                 <li key={i.conversation_id}>
-                  <button className="item" aria-current={i.conversation_id === openId ? "true" : undefined} onClick={() => open(i.conversation_id)}>
+                  <button className="item" data-id={i.conversation_id} aria-current={i.conversation_id === openId ? "true" : undefined} onClick={() => open(i.conversation_id)}>
                     <span className="name">{i.customer_first_name}{i.source === "eval" && <span className="tag">Automated test</span>}</span>
                     <span className="time">{whenOf(i.last_message_at)}</span>
                     <span className={`line${i.attention_reason && i.attention_reason !== "desk_active" ? " line--attn" : ""}`}>
@@ -125,7 +130,7 @@ function Conversations({ filters, setFilters, onAuthError }: { filters: Filters;
               ))}
             </ul>
           )}
-      </nav>
+      </section>
       <main className="pane" aria-label="Conversation">
         {openId ? <Conversation id={openId} onClose={() => open(null)} onAuthError={onAuthError} />
           : view === "needs" && items?.length === 0
@@ -151,6 +156,10 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const thread = useRef<HTMLOListElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const loaded = d?.conversation_id === id;
+  // on a phone the list hides when a conversation opens, so focus moves to its name
+  useEffect(() => { if (loaded && matchMedia("(max-width: 52rem)").matches) title.current?.focus(); }, [loaded, id]);
 
   usePoll(async () => {
     try { setD(await api.detail(id)); setMissing(false); }
@@ -186,12 +195,15 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
       <header className="convo-head">
         <button className="linkish mobile-only" onClick={onClose} aria-label="Back to the list">←</button>
         <div>
-          <h2>{d.customer_first_name}{d.read_only && <span className="tag">Automated test</span>}</h2>
+          <h2 ref={title} tabIndex={-1}>{d.customer_first_name}{d.read_only && <span className="tag">Automated test</span>}</h2>
           <p>{s.brand} order, {inr(s.cod_amount)} {s.payment_mode === "COD" ? "cash on delivery" : s.payment_mode.toLowerCase()}. {REASONS[s.reason_code]}. Writes in {LANGS[d.language]}. <span className="measured">{d.phone_masked}</span> · <span className="measured">{s.awb}</span></p>
         </div>
-        {!d.read_only && (mine
-          ? <button className="btn" disabled={busy} onClick={() => act(() => api.handback(id))}>Hand back to assistant</button>
-          : <button className="btn btn--primary" disabled={busy || d.state === "opted_out"} onClick={() => act(() => api.takeover(id))}>Take over</button>)}
+        {!d.read_only && (() => {
+          // one button that changes its job, so keyboard focus stays on it
+          const off = busy || (!mine && d.state === "opted_out");
+          return <button className={`btn${mine ? "" : " btn--primary"}`} aria-disabled={off || undefined}
+            onClick={() => { if (!off) act(() => (mine ? api.handback(id) : api.takeover(id))); }}>{mine ? "Hand back to assistant" : "Take over"}</button>;
+        })()}
       </header>
 
       <div className="banners">
@@ -207,10 +219,10 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
             <time dateTime={r.e.at}>{timeOf(r.e.at)}</time><span>{r.e.detail || EVENT_TEXT[r.e.type] || r.e.type}</span>
           </li>
         ) : (
-          <li key={r.m.id} className={`msg msg--${r.m.sender}`}>
-            {r.m.sender === "desk" && <span className="who">You, Dellivery desk</span>}
+          <li key={r.m.id} className={`msg msg--${r.m.sender}`} lang={htmlLang(d.language)}>
+            {r.m.sender === "desk" && <span className="who" lang="en">You, Dellivery desk</span>}
             {r.m.text}
-            {r.m.intent && <span className="intent">Understood: {r.m.intent}</span>}
+            {r.m.intent && <span className="intent" lang="en">Understood: {r.m.intent}</span>}
             <time dateTime={r.m.at}>{timeOf(r.m.at)}</time>
           </li>
         ))}
@@ -218,11 +230,11 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
 
       <div className="ops-composer">
         {!d.read_only && d.state !== "opted_out" && (
-          <form onSubmit={async (e) => { e.preventDefault(); if (text.trim() && await act(() => api.deskSend(id, text.trim()))) setText(""); }}>
+          <form onSubmit={async (e) => { e.preventDefault(); if (!busy && text.trim() && await act(() => api.deskSend(id, text.trim()))) setText(""); }}>
             <label className="visually-hidden" htmlFor="desk-msg">Reply to {d.customer_first_name}</label>
             <input id="desk-msg" className="input" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)}
               placeholder={mine ? `Reply to ${d.customer_first_name}` : `Reply to ${d.customer_first_name} (pauses the assistant)`} autoComplete="off" />
-            <button className="btn" disabled={busy || !text.trim()}>Send</button>
+            <button className="btn" aria-disabled={busy || !text.trim() || undefined}>Send</button>
           </form>
         )}
         {d.state === "opted_out" && <p className="quiet">{d.customer_first_name} stopped messages. Nobody can write to them about this order.</p>}
@@ -245,6 +257,7 @@ function Metrics({ filters, onAuthError }: { filters: Filters; onAuthError: (e: 
       <header><h1>Pilot so far</h1>{active > 0 && <span className="quiet">{active} filter{active > 1 ? "s" : ""} on</span>}</header>
       <p><strong>{m.rescued} parcel{m.rescued === 1 ? "" : "s"} rescued</strong> out of {m.contacted} customer{m.contacted === 1 ? "" : "s"} reached: re-booked, address fixed or paid online instead of going back.</p>
       <table className="funnel">
+        <caption className="visually-hidden">From customers contacted to parcels rescued</caption>
         <thead><tr><th scope="col">Step</th><th scope="col" className="num">Count</th><th scope="col" className="num">Share of contacted</th></tr></thead>
         <tbody>
           <tr><th scope="row">Contacted</th><td className="num">{m.contacted}</td><td className="num">{m.contacted ? "100%" : "–"}</td></tr>
@@ -252,11 +265,11 @@ function Metrics({ filters, onAuthError }: { filters: Filters; onAuthError: (e: 
           <tr><th scope="row">Resolved<span className="note">Includes returns and opt-outs</span></th><td className="num">{m.resolved}</td><td className="num">{pct(m.resolved)}</td></tr>
           <tr className="lead"><th scope="row">Rescued</th><td className="num">{m.rescued}</td><td className="num">{m.contacted ? `${Math.round(m.rescued_pct * 1000) / 10}%` : "–"}</td></tr>
         </tbody>
-        <tbody>
-          <tr><th scope="row">Median time to resolve</th><td className="num" colSpan={2}>{m.median_minutes_to_resolve === null ? "–" : `${m.median_minutes_to_resolve} min`}</td></tr>
-          <tr><th scope="row">Cost per rescue<span className="note">AI spend divided by rescued parcels ({inr(m.cost_inr_total)} in all)</span></th><td className="num" colSpan={2}>{m.cost_per_rescue_inr === null ? "–" : inr(m.cost_per_rescue_inr)}</td></tr>
-        </tbody>
       </table>
+      <dl className="kv">
+        <div><dt>Median time to resolve</dt><dd className="measured">{m.median_minutes_to_resolve === null ? "–" : `${m.median_minutes_to_resolve} min`}</dd></div>
+        <div><dt>Cost per rescue<span className="note">AI spend divided by rescued parcels ({inr(m.cost_inr_total)} in all)</span></dt><dd className="measured">{m.cost_per_rescue_inr === null ? "–" : inr(m.cost_per_rescue_inr)}</dd></div>
+      </dl>
     </main>
   );
 }

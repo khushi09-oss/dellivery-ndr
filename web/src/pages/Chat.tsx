@@ -18,7 +18,8 @@ export default function Chat({ id }: { id: string }) {
     catch (e) { if (e instanceof ApiError && e.status === 404) setMissing(true); }
   }, 3000, [id, sending]);
 
-  async function send(text: string) {
+  // refocus: put the keyboard back in the composer when the control that sent it disappears
+  async function send(text: string, refocus = false) {
     text = text.trim();
     if (!text || sending) return;
     setOutbox({ text, failed: false });
@@ -28,6 +29,7 @@ export default function Chat({ id }: { id: string }) {
       if (e instanceof ApiError && e.status !== 0) { setOutbox(null); setChat(await api.chat(id).catch(() => chat)); }
       else setOutbox({ text, failed: true });
     }
+    if (refocus) document.getElementById("msg")?.focus();
   }
 
   // retry an unsent message when the connection comes back
@@ -46,6 +48,7 @@ export default function Chat({ id }: { id: string }) {
   const L: Lang = chat?.language ?? "en";
   const w = WORDS[L];
   useEffect(() => { document.title = chat ? w.title.replace("{brand}", chat.brand) : "Dellivery"; }, [chat, w]);
+  useEffect(() => { document.documentElement.lang = htmlLang(L); return () => { document.documentElement.lang = "en"; }; }, [L]);
 
   if (missing) return (
     <main className="chat gone" lang={htmlLang(L)}>
@@ -77,8 +80,8 @@ export default function Chat({ id }: { id: string }) {
             </Fragmentish>
           )
         ))}
-        {outbox && <li className="msg msg--customer msg--pending">{outbox.text}<time>{outbox.failed ? w.notSent : "…"}</time></li>}
-        {outbox?.failed && <li className="notice notice--bad" role="status">{w.offline}</li>}
+        {outbox && <li className="msg msg--customer msg--pending" aria-hidden="true">{outbox.text}<time>{outbox.failed ? w.notSent : "…"}</time></li>}
+        {outbox?.failed && <li className="notice notice--bad">{w.offline}</li>}
         {sending && <li className="typing" aria-hidden="true"><span /><span /><span /></li>}
         {confirming && !sending && (
           <li className="confirm fade-in" aria-label={w.confirm}>
@@ -87,13 +90,13 @@ export default function Chat({ id }: { id: string }) {
             {chat.quick_replies && (
               <div className="actions">
                 {chat.quick_replies.slice(0, 2).map((q, i) => (
-                  <button key={q.value} className={`btn${i === 0 ? " btn--primary" : ""}`} onClick={() => send(q.value)}>{q.label}</button>
+                  <button key={q.value} className={`btn${i === 0 ? " btn--primary" : ""}`} onClick={(e) => send(q.value, e.currentTarget.matches(":focus-visible"))}>{q.label}</button>
                 ))}
               </div>
             )}
           </li>
         )}
-        {chat.state === "writing" && <li className="working" role="status">{w.working}<span className="bar" aria-hidden="true" /></li>}
+        {chat.state === "writing" && <li className="working">{w.working}<span className="bar" aria-hidden="true" /></li>}
         {chat.state === "resolved" && (
           <li className="confirm confirm--done fade-in"><img src="/figures/calendar.svg" alt="" width="84" /><h2>{w.done}</h2></li>
         )}
@@ -101,18 +104,18 @@ export default function Chat({ id }: { id: string }) {
 
       <div className="quick">
         {!confirming && !locked && chat.state !== "writing" && chat.quick_replies?.map((q) => (
-          <button key={q.value} className="btn" disabled={sending} onClick={() => send(q.value)}>{q.label}</button>
+          <button key={q.value} className="btn" aria-disabled={sending || undefined} onClick={(e) => send(q.value, e.currentTarget.matches(":focus-visible"))}>{q.label}</button>
         ))}
       </div>
 
       {locked ? (
         <p className="locked">{chat.state === "opted_out" ? w.stopped : w.closed}</p>
       ) : (
-        <form className="composer" onSubmit={(e) => { e.preventDefault(); send(draft); }}>
+        <form className="composer" onSubmit={(e) => { e.preventDefault(); send(draft, true); }}>
           <label className="visually-hidden" htmlFor="msg">{w.placeholder}</label>
           <input id="msg" className="input" placeholder={w.placeholder} value={draft} maxLength={1000} autoComplete="off"
             enterKeyHint="send" onChange={(e) => setDraft(e.target.value)} />
-          <button className="btn btn--primary" aria-label={w.send} disabled={sending || !draft.trim()}>
+          <button className="btn btn--primary" aria-label={w.send} aria-disabled={sending || !draft.trim() || undefined}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </button>
         </form>
@@ -132,6 +135,6 @@ function Readback({ p, L }: { p: Pending; L: Lang }) {
     p.type === "reattempt" ? [[f.date, dateLabel(p.date, L)], [f.slot, WORDS[L].slots[p.slot]]]
     : p.type === "address" ? [[f.address, [p.line1, p.city].filter(Boolean).join(", ")], ...(p.landmark ? [[f.landmark, p.landmark] as [string, string]] : []), [f.pincode, p.pincode]]
     : p.type === "prepaid" ? [[f.payment, "UPI / card"]]
-    : [[f.rto, p.reason]];
+    : [[f.rto, WORDS[L].returnLine]]; // reason is an internal note for the courier, never shown
   return <dl>{rows.map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
 }

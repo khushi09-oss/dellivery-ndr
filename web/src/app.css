@@ -202,3 +202,22 @@ legend { margin-bottom: var(--space-xs); font-weight: 500; }
   .topbar .wm-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .nav-tabs a { padding: 0 var(--space-xs); }
 }
+
+/* accessibility review fixes */
+:root { --color-field: oklch(62% 0.01 70); }
+:root[data-theme="dark"] { --color-field: oklch(52% 0.012 250); }
+.input, .select { border-color: var(--color-field); }
+.btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.btn[aria-disabled="true"]:hover { background: var(--color-paper-2); border-color: var(--color-rule-2); }
+.btn--primary[aria-disabled="true"]:hover { background: var(--color-accent); border-color: var(--color-accent); }
+.btn[aria-disabled="true"]:active { transform: none; }
+[tabindex="-1"]:focus { outline: none; }
+.seg button[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--color-rule), inset 0 -2px 0 var(--color-accent); }
+.option input:checked + span::before { content: ""; width: 9px; height: 5px; margin-right: var(--space-xs); border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(-45deg); }
+.msg--pending { opacity: 1; box-shadow: none; border: var(--rule-hair) dashed var(--color-field); }
+.msg--pending time { color: var(--color-bad); }
+.quick .btn, .confirm .btn, .convo-head .btn { white-space: normal; text-align: center; line-height: 1.25; padding-block: var(--space-2xs); }
+.kv { margin: 0; display: grid; }
+.kv > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-lg); padding: var(--space-sm) 0; border-bottom: var(--rule-hair) solid var(--color-rule); }
+.kv dd { margin: 0; }
+.kv .note { display: block; color: var(--color-muted); font-size: var(--text-xs); }

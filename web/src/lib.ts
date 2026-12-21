@@ -67,7 +67,7 @@ type Words = {
   title: string; help: string; placeholder: string; send: string; confirm: string; working: string; done: string;
   desk: string; deskJoined: string; stopped: string; closed: string; offline: string; notSent: string;
   goneTitle: string; goneBody: string; missingTitle: string; missingBody: string; retry: string;
-  fields: Record<string, string>; slots: Record<string, string>;
+  returnLine: string; fields: Record<string, string>; slots: Record<string, string>;
 };
 export const WORDS: Record<Lang, Words> = {
   en: {
@@ -76,7 +76,8 @@ export const WORDS: Record<Lang, Words> = {
     closed: "This chat has ended.", offline: "No connection. We’ll send it when you’re back online.", notSent: "Not sent yet",
     goneTitle: "This chat has closed", goneBody: "Your delivery is already sorted. If something is still wrong, reply to the courier’s SMS and we’ll open a new chat.",
     missingTitle: "We couldn’t find this chat", missingBody: "Open the link from your latest message again. It ends with your order number.", retry: "Try again",
-    fields: { date: "Day", slot: "Time", address: "Address", landmark: "Landmark", pincode: "Pincode", payment: "Payment", amount: "Amount", rto: "Return" },
+    returnLine: "Return to seller",
+    fields: { date: "Day", slot: "Time", address: "Address", landmark: "Landmark", pincode: "Pincode", payment: "Payment", amount: "Amount", rto: "Next" },
     slots: { morning: "Morning", afternoon: "Afternoon", evening: "Evening" },
   },
   hinglish: {
@@ -85,7 +86,8 @@ export const WORDS: Record<Lang, Words> = {
     closed: "Yeh chat khatam ho gayi hai.", offline: "Connection nahi hai. Wapas aate hi bhej denge.", notSent: "Abhi nahi gaya",
     goneTitle: "Yeh chat band ho gayi hai", goneBody: "Aapki delivery sort ho chuki hai. Kuch aur dikkat ho toh courier ke SMS ka reply karein.",
     missingTitle: "Yeh chat nahi mili", missingBody: "Apne latest message wala link dobara kholiye.", retry: "Phir se try karein",
-    fields: { date: "Din", slot: "Samay", address: "Address", landmark: "Landmark", pincode: "Pincode", payment: "Payment", amount: "Amount", rto: "Wapas bhejna" },
+    returnLine: "Seller ko wapas",
+    fields: { date: "Din", slot: "Samay", address: "Address", landmark: "Landmark", pincode: "Pincode", payment: "Payment", amount: "Amount", rto: "Aage" },
     slots: { morning: "Subah", afternoon: "Dopahar", evening: "Shaam" },
   },
   hi: {
@@ -94,7 +96,8 @@ export const WORDS: Record<Lang, Words> = {
     closed: "यह चैट समाप्त हो गई है।", offline: "कनेक्शन नहीं है। वापस आते ही भेज देंगे।", notSent: "अभी नहीं गया",
     goneTitle: "यह चैट बंद हो गई है", goneBody: "आपकी डिलीवरी तय हो चुकी है। कोई और दिक्कत हो तो कूरियर के SMS का जवाब दें।",
     missingTitle: "यह चैट नहीं मिली", missingBody: "अपने नए संदेश वाला लिंक फिर से खोलें।", retry: "फिर से कोशिश करें",
-    fields: { date: "दिन", slot: "समय", address: "पता", landmark: "लैंडमार्क", pincode: "पिनकोड", payment: "भुगतान", amount: "राशि", rto: "वापसी" },
+    returnLine: "विक्रेता को वापस",
+    fields: { date: "दिन", slot: "समय", address: "पता", landmark: "लैंडमार्क", pincode: "पिनकोड", payment: "भुगतान", amount: "राशि", rto: "आगे" },
     slots: { morning: "सुबह", afternoon: "दोपहर", evening: "शाम" },
   },
   ta: {
@@ -103,7 +106,8 @@ export const WORDS: Record<Lang, Words> = {
     closed: "இந்த உரையாடல் முடிந்தது.", offline: "இணைப்பு இல்லை. இணைப்பு வந்ததும் அனுப்புவோம்.", notSent: "இன்னும் அனுப்பவில்லை",
     goneTitle: "இந்த உரையாடல் முடிந்தது", goneBody: "உங்கள் டெலிவரி ஏற்கனவே சரிசெய்யப்பட்டது. வேறு பிரச்சினை இருந்தால் கூரியரின் SMS-க்கு பதில் அனுப்புங்கள்.",
     missingTitle: "இந்த உரையாடல் கிடைக்கவில்லை", missingBody: "உங்கள் சமீபத்திய செய்தியில் உள்ள இணைப்பை மீண்டும் திறக்கவும்.", retry: "மீண்டும் முயற்சி",
-    fields: { date: "நாள்", slot: "நேரம்", address: "முகவரி", landmark: "அடையாளம்", pincode: "பின்கோடு", payment: "கட்டணம்", amount: "தொகை", rto: "திருப்பி அனுப்புதல்" },
+    returnLine: "விற்பனையாளருக்கு திருப்பி அனுப்புதல்",
+    fields: { date: "நாள்", slot: "நேரம்", address: "முகவரி", landmark: "அடையாளம்", pincode: "பின்கோடு", payment: "கட்டணம்", amount: "தொகை", rto: "அடுத்து" },
     slots: { morning: "காலை", afternoon: "மதியம்", evening: "மாலை" },
   },
 };

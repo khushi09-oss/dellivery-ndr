@@ -17,6 +17,7 @@ export default function Start() {
 
   async function start(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true); setError("");
     try {
       const { conversation_id } = await api.startDemo(reason, lang);
@@ -51,7 +52,7 @@ export default function Start() {
               ))}
             </div>
           </fieldset>
-          <div><button className="btn btn--primary btn--lg" disabled={busy}>{busy ? "Starting…" : "Start as customer"}</button></div>
+          <div><button className="btn btn--primary btn--lg" aria-disabled={busy || undefined}>{busy ? "Starting…" : "Start as customer"}</button></div>
           {error && <p className="field-error" role="alert">{error}</p>}
         </form>
         <section aria-labelledby="ops-title">

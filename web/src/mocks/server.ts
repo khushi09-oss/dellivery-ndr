@@ -138,8 +138,7 @@ function setAttention(c: Conv) {
 function agentTurn(c: Conv, text: string) {
   const L = c.language, say = (t: string) => c.messages.push({ id: mid(), sender: "agent", text: t, at: now() });
   const ev = (type: string, detail: string) => c.timeline.push({ type, detail, at: now() });
-  const shown = c.quick_replies?.find((q) => q.value === text)?.label ?? text;
-  const me: Message = { id: mid(), sender: "customer", text: shown, at: now() };
+  const me: Message = { id: mid(), sender: "customer", text, at: now() };
   c.messages.push(me);
   if (c.attention_reason === "no_reply") c.attention_reason = null;
 
@@ -186,16 +185,20 @@ function agentTurn(c: Conv, text: string) {
     }
     return propose({ type: "address", line1: p.rest || "—", landmark: p.landmark ?? "", city: "", pincode: p.pincode });
   }
+  if (p.newDay && !p.date) {
+    me.intent = "Wants a new day"; c.state = "collecting";
+    say(T(L, "askDay")); c.quick_replies = (["today", "tomorrow", "dayAfter"] as const).map((d) => ({ label: T(L, d), value: T(L, d) })); return;
+  }
   if (p.date) c.draft.date = p.date;
   if (p.slot) c.draft.slot = p.slot;
   if (c.draft.date && c.draft.slot) return propose({ type: "reattempt", date: c.draft.date, slot: c.draft.slot });
   if (c.draft.date) {
     me.intent = "Re-attempt: day given, time not given"; c.state = "collecting";
-    say(T(L, "askSlot")); c.quick_replies = (["morning", "afternoon", "evening"] as const).map((s) => ({ label: T(L, s), value: s })); return;
+    say(T(L, "askSlot")); c.quick_replies = (["morning", "afternoon", "evening"] as const).map((s) => ({ label: T(L, s), value: T(L, s) })); return;
   }
   if (c.draft.slot) {
     me.intent = "Re-attempt: time given, day not given"; c.state = "collecting";
-    say(T(L, "askDay")); c.quick_replies = (["today", "tomorrow", "dayAfter"] as const).map((d) => ({ label: T(L, d), value: d === "dayAfter" ? "day after tomorrow" : d })); return;
+    say(T(L, "askDay")); c.quick_replies = (["today", "tomorrow", "dayAfter"] as const).map((d) => ({ label: T(L, d), value: T(L, d) })); return;
   }
   me.intent = "Unclear"; c.state = "collecting";
   say(T(L, "unclear")); c.quick_replies = chips(L, c.shipment.reason_code);
