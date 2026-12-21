@@ -127,3 +127,14 @@ def test_pincode_check_returns_serviceability():
     tms, fake, _ = make(httpx2.Response(200, json=body))
     assert tms.check_pincode("999999") == body
     assert fake.requests[0].url.path == "/v1/pincodes/999999"
+
+
+def test_stops_before_calling_once_the_reply_deadline_has_passed():
+    import time
+
+    fake = FakeTMS(httpx2.Response(200, json=SHIPMENT))
+    fake.key = "key-" + uuid.uuid4().hex
+    tms = TMS(BASE, fake.key, transport=httpx2.MockTransport(fake), sleep=lambda s: None, deadline=time.monotonic() - 1)
+    with pytest.raises(TMSUnavailable):
+        tms.get_shipment("DLV1")
+    assert fake.requests == []

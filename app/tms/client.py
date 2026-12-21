@@ -25,9 +25,11 @@ class TMSUnavailable(Exception):
 
 
 class TMS:
-    def __init__(self, base_url: str, api_key: str, *, transport: httpx2.BaseTransport | None = None, sleep=time.sleep):
+    def __init__(self, base_url: str, api_key: str, *, transport: httpx2.BaseTransport | None = None, sleep=time.sleep,
+                 deadline: float | None = None):
         self._key = api_key
         self._sleep = sleep
+        self._deadline = deadline  # time.monotonic() value after which no new attempt starts
         self._http = httpx2.Client(base_url=base_url, transport=transport, timeout=httpx2.Timeout(15.0, connect=5.0))
 
     # Reads
@@ -78,6 +80,8 @@ class TMS:
             headers["Idempotency-Key"] = idempotency_key
         waited, failures = 0.0, 0
         while True:
+            if self._deadline is not None and time.monotonic() >= self._deadline:
+                raise TMSUnavailable(f"{method} {path}: reply deadline reached")
             waited = self._wait_for_slot(waited)
             try:
                 r = self._http.request(method, path, params=params, json=json, headers=headers)
@@ -108,6 +112,8 @@ class TMS:
     def _pause(self, seconds: float, waited: float) -> float:
         if waited + seconds > WAIT_BUDGET_SECONDS:
             raise TMSUnavailable(f"would wait over {WAIT_BUDGET_SECONDS}s")
+        if self._deadline is not None and time.monotonic() + seconds > self._deadline:
+            raise TMSUnavailable("waiting would pass the reply deadline")
         self._sleep(seconds)
         return waited + seconds
 

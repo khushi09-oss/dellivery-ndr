@@ -17,6 +17,7 @@ def test_database():
         conn.execute(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)")
         conn.execute(f"CREATE DATABASE {TEST_DB}")
     os.environ["DATABASE_URL"] = url.rsplit("/", 1)[0] + "/" + TEST_DB
+    os.environ["APP_SECRET"] = "test-secret-not-for-production"
     from app import db
 
     db.migrate()
