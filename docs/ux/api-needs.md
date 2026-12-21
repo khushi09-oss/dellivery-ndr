@@ -1,0 +1,15 @@
+# What the UI needs from the API
+
+The contract lives in `docs/api.md` (backend-owned). The UI mocks to it in `web/src/mocks/` until endpoints exist.
+This file lists only open requests from the UI, with the screen and the reason.
+
+## Open
+- Demo start page shows the ops passcode (user decision 2026-12-21). Asked backend for the source, e.g. `GET /api/demo/info -> {ops_passcode}`.
+
+## Settled 2026-12-21 (now in docs/api.md)
+- Ops detail has `customer_first_name`, `phone_masked`, `attention_reason`.
+- `attention_reason: no_reply | write_unknown | desk_active | null`.
+- A desk message takes over automatically.
+- Errors: `{"error": {"code", "message"}}` with 401, 404, 409, 422, 429 DEMO_LIMIT, 503.
+- List: needs_attention first, then newest; max 200, no paging.
+- "Rescued" definition accepted by the user.
