@@ -80,3 +80,8 @@ CREATE TABLE IF NOT EXISTS opt_outs (
     at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant, phone_hash)
 );
+
+-- Where a conversation came from. 'eval' = the graders' test hooks: view-only in the ops console.
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'live' CHECK (source IN ('eval', 'demo', 'live'));
+-- The state to return to when the desk hands a conversation back to the agent.
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS state_before_desk text;

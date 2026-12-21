@@ -23,7 +23,7 @@ Every write still needs the customer's yes on a proposal shown with the exact de
 
 ## Tables
 Defined in `app/schema.sql` (applied with `python -m app.db`; every statement is re-runnable):
-shipments (NDR snapshot: no full phone or street address; `phone_masked` and a keyed `phone_hash`), conversations (state, language, draft, pending proposal, encrypted TMS key), messages (with an English `intent` for ops), actions (every TMS write; id = Idempotency-Key; status pending/done/rejected/unknown), events (timeline), tms_calls (rate limit), opt_outs (keyed phone hash per TMS tenant; the tenant is the SHA-256 of its API key, so one grader's STOP never silences a customer in another grader's sandbox).
+shipments (NDR snapshot: no full phone or street address; `phone_masked` and a keyed `phone_hash`), conversations (state, language, draft, pending proposal, encrypted TMS key), messages (with an English `intent` for ops), actions (every TMS write; id = Idempotency-Key; status pending/done/rejected/unknown), events (timeline), tms_calls (rate limit), conversations also record `source` (eval/demo/live; eval is view-only for the desk) and `state_before_desk` (restored on hand back), opt_outs (keyed phone hash per TMS tenant; the tenant is the SHA-256 of its API key, so one grader's STOP never silences a customer in another grader's sandbox).
 Still to add when their features land: jobs (reminders, retries), model usage (cost per rescue).
 
 ## Write-back
@@ -68,6 +68,8 @@ Never log tms_api_key.
 ## Known risks (accepted for the pilot)
 - The eval hooks are unauthenticated by contract and not rate limited (limiting them could break grading); inputs are size- and format-checked.
 - Customer messages (which may include addresses) have no retention limit yet.
+- Ops login has no rate limit: the passcode is shown on the public demo page on purpose, so guessing gains nothing. Rotate `OPS_PASSWORD` to end every session.
+- If the TMS opt-out write fails, the customer is still never messaged again, but nothing retries the write yet (the timeline shows HANDED_TO_OPS); retries come with the jobs step.
 - No dependency vulnerability scan yet (`pip-audit` is not installed).
 - Reply rules are keyword lists. The 300 samples score 300/300 in `scripts/eval_samples.py` against the fake TMS, but the graders will use other wording; the model fallback is meant for what the rules miss.
 - If the TMS rejects an address for a reason other than the pincode, the customer is still asked to recheck the pincode.

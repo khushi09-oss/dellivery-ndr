@@ -56,7 +56,7 @@ LANDED = {
 }
 
 
-def start(awb: str, tms_api_key: str) -> tuple[str, list[str]]:
+def start(awb: str, tms_api_key: str, source: str) -> tuple[str, list[str]]:
     ndr = make_tms(tms_api_key).get_ndr(awb)
     if ndr is None:
         raise NotFound(awb)
@@ -83,8 +83,8 @@ def start(awb: str, tms_api_key: str) -> tuple[str, list[str]]:
             "SELECT 1 FROM opt_outs WHERE tenant = %s AND phone_hash = %s", (key_hash(tms_api_key), phone_hash)
         ).fetchone()
         conn.execute(
-            "INSERT INTO conversations (id, awb, state, language, tms_key_enc) VALUES (%s, %s, %s, %s, %s)",
-            (cid, awb, "opted_out" if opted_out else "contacted", lang, vault.encrypt(tms_api_key)),
+            "INSERT INTO conversations (id, awb, state, language, tms_key_enc, source) VALUES (%s, %s, %s, %s, %s, %s)",
+            (cid, awb, "opted_out" if opted_out else "contacted", lang, vault.encrypt(tms_api_key), source),
         )
         _event(conn, awb, cid, "NDR_RECEIVED", ndr["reason_code"])
         if opted_out:  # STOP is permanent for that phone number: no message at all
@@ -96,11 +96,15 @@ def start(awb: str, tms_api_key: str) -> tuple[str, list[str]]:
     return str(cid), [text]
 
 
-def handle(conversation_id: str, text: str) -> list[str]:
+def parse_id(conversation_id: str) -> uuid.UUID:
     try:
-        cid = uuid.UUID(conversation_id)
+        return uuid.UUID(conversation_id)
     except ValueError:
         raise NotFound(conversation_id) from None
+
+
+def handle(conversation_id: str, text: str) -> list[str]:
+    cid = parse_id(conversation_id)
     with db.connect() as conn:
         conn.row_factory = dict_row
         with conn.transaction():
@@ -131,8 +135,8 @@ def _decide(conn, conv: dict, text: str) -> Turn:
         return agent.say(key, lang, **values)
 
     state, cid, awb = conv["state"], conv["id"], conv["awb"]
-    if state in ("opted_out", "closed", "human"):  # opted out and closed: never message again; human: the desk replies
-        return Turn([], "Message for the desk")
+    if state in ("opted_out", "closed"):  # never message again
+        return Turn([], "Message after the chat ended")
     intent = agent.detect_intent(text)
     if intent == "opt_out":  # immediate, whatever else was going on
         if conv["phone_hash"]:
@@ -143,6 +147,8 @@ def _decide(conn, conv: dict, text: str) -> Turn:
         _save(conn, cid, "opted_out", None, None)
         _event(conn, awb, cid, "OPTED_OUT", "customer sent STOP")
         return Turn([say("opted_out")], "STOP: opted out", _new_action(conn, conv, {"type": "opt_out"}))
+    if state == "human":  # the desk replies, not the agent
+        return Turn([], "Message for the desk")
     if state == "writing":  # a write was confirmed but not finished (crash or a parallel message): resume it
         action = conn.execute(
             "SELECT id, payload FROM actions WHERE conversation_id = %s AND status = 'pending' AND type <> 'opt_out'"

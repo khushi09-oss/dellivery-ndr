@@ -11,8 +11,8 @@ Message    {id, sender: "customer"|"agent"|"desk"|"system", text, at, intent?}
 Pending    {type: "reattempt"|"address"|"prepaid"|"rto", ...fields} | null
            reattempt: {date: "2026-12-22", slot: "morning"|"afternoon"|"evening"}
            address:   {line1, landmark, city, pincode}
-           prepaid:   {}            rto: {reason}
-QuickReply {label, value}   label in the chat's language; sending `value` as the message text is always understood
+           prepaid:   {}            rto: {reason}   (`reason` is an internal English note for the TMS and ops: the chat shows a fixed line in its own language instead)
+QuickReply {label, value}   both in the chat's language and equal, so the customer bubble shows what was sent; sending `value` as the message text is always understood. When `state` is `confirming`: [0] = yes, [1] = change
 ```
 
 Conversation states: `contacted` (first message sent, waiting), `collecting` (some details known), `confirming` (Pending shown, waiting for yes/no), `writing` (TMS update in progress), `resolved`, `failed` (TMS outcome unknown, ops must check), `human` (desk has taken over), `closed` (refusal or abuse, politely ended), `opted_out` (STOP).
@@ -31,10 +31,11 @@ Conversation states: `contacted` (first message sent, waiting), `collecting` (so
 
 ## Ops console (passcode = `OPS_PASSWORD`)
 
-- `POST /api/ops/login` `{"passcode"}` → 204 and an HttpOnly session cookie; 401 if wrong (planned)
-- `GET /api/ops/conversations?state=&reason_code=&brand=&language=&needs_attention=true` → `{items: [{conversation_id, awb, brand, reason_code, language, state, customer_first_name, phone_masked, last_message_at, needs_attention, attention_reason, source, read_only}]}`, ordered needs_attention first, then last_message_at newest first, at most 200 items, no paging (planned)
-- `GET /api/ops/conversations/{id}` → `{conversation_id, source, read_only, state, language, pending, customer_first_name, phone_masked, needs_attention, attention_reason, shipment: {awb, brand, reason_code, courier_remark, attempt_no, cod_amount, payment_mode}, messages: [Message], timeline: [{type, detail, at}]}` (planned)
-- `POST /api/ops/conversations/{id}/takeover`, `/handback`, `/messages {"text"}` → the detail shape (planned)
+- `POST /api/ops/login` `{"passcode"}` → 204 and a session cookie (`ops_session`: HttpOnly, Secure, SameSite=Strict, path `/api/ops`, 12 hours; changing `OPS_PASSWORD` ends all sessions); 401 if wrong (built)
+- `GET /api/ops/conversations?state=&reason_code=&brand=&language=&needs_attention=true` → `{items: [{conversation_id, awb, brand, reason_code, language, state, customer_first_name, phone_masked, last_message_at, needs_attention, attention_reason, source, read_only}]}`, ordered needs_attention first, then last_message_at newest first, at most 200 items, no paging (built)
+- `GET /api/ops/conversations/{id}` → `{conversation_id, source, read_only, state, language, pending, customer_first_name, phone_masked, needs_attention, attention_reason, shipment: {awb, brand, reason_code, courier_remark, attempt_no, cod_amount, payment_mode}, messages: [Message], timeline: [{type, detail, at}]}` (built)
+- `POST /api/ops/conversations/{id}/takeover`, `/handback`, `/messages {"text"}` → the detail shape (built)
+  409 `CONFLICT` (with a reason in `message`) for eval conversations, and for takeover or desk messages while a TMS update is running (`writing`), after a polite close (`closed`) or after STOP (`opted_out`). A customer's STOP still works while the desk has the chat.
   Hand back returns the conversation to the state it had before takeover (resolved/closed/opted_out stay as they are).
   `source` is `"eval"` (created by the graders' test hooks), `"demo"` or `"live"`. Eval conversations are `read_only: true`: visible, but takeover, hand back and desk messages return 409 `CONFLICT`, so nobody can interfere with an automated test in progress.
   A desk message takes over automatically if the desk had not taken over yet, so the agent never answers at the same time.

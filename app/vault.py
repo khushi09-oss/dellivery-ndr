@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import os
 import re
+import time
 
 from cryptography.fernet import Fernet
 
@@ -40,3 +41,18 @@ def phone_hash(phone: str) -> str:
 def mask_phone(phone: str) -> str:
     d = _digits(phone)
     return d[:2] + "x" * (len(d) - 4) + d[-2:]
+
+
+def ops_session(passcode: str, expires: int) -> str:
+    """A signed session token. It names the passcode, so changing OPS_PASSWORD ends every session."""
+    sig = hmac.new(_derived_key(b"ops-session"), f"{expires}.{passcode}".encode(), hashlib.sha256).hexdigest()
+    return f"{expires}.{sig}"
+
+
+def ops_session_valid(token: str | None, passcode: str) -> bool:
+    if not (token and passcode):
+        return False
+    expires = token.split(".", 1)[0]
+    if not expires.isdigit() or int(expires) < time.time():
+        return False
+    return hmac.compare_digest(token, ops_session(passcode, int(expires)))
