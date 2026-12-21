@@ -32,13 +32,14 @@ Conversation states: `contacted` (first message sent, waiting), `collecting` (so
 ## Ops console (passcode = `OPS_PASSWORD`)
 
 - `POST /api/ops/login` `{"passcode"}` → 204 and an HttpOnly session cookie; 401 if wrong (planned)
-- `GET /api/ops/conversations?state=&reason_code=&brand=&language=&needs_attention=true` → `{items: [{conversation_id, awb, brand, reason_code, language, state, customer_first_name, phone_masked, last_message_at, needs_attention, attention_reason}]}`, ordered needs_attention first, then last_message_at newest first, at most 200 items, no paging (planned)
-- `GET /api/ops/conversations/{id}` → `{conversation_id, state, language, pending, customer_first_name, phone_masked, needs_attention, attention_reason, shipment: {awb, brand, reason_code, courier_remark, attempt_no, cod_amount, payment_mode}, messages: [Message], timeline: [{type, detail, at}]}` (planned)
+- `GET /api/ops/conversations?state=&reason_code=&brand=&language=&needs_attention=true` → `{items: [{conversation_id, awb, brand, reason_code, language, state, customer_first_name, phone_masked, last_message_at, needs_attention, attention_reason, source, read_only}]}`, ordered needs_attention first, then last_message_at newest first, at most 200 items, no paging (planned)
+- `GET /api/ops/conversations/{id}` → `{conversation_id, source, read_only, state, language, pending, customer_first_name, phone_masked, needs_attention, attention_reason, shipment: {awb, brand, reason_code, courier_remark, attempt_no, cod_amount, payment_mode}, messages: [Message], timeline: [{type, detail, at}]}` (planned)
 - `POST /api/ops/conversations/{id}/takeover`, `/handback`, `/messages {"text"}` → the detail shape (planned)
   Hand back returns the conversation to the state it had before takeover (resolved/closed/opted_out stay as they are).
+  `source` is `"eval"` (created by the graders' test hooks), `"demo"` or `"live"`. Eval conversations are `read_only: true`: visible, but takeover, hand back and desk messages return 409 `CONFLICT`, so nobody can interfere with an automated test in progress.
   A desk message takes over automatically if the desk had not taken over yet, so the agent never answers at the same time.
 - `GET /api/ops/metrics` (same filters as the list) → `{contacted, replied, resolved, rescued, rescued_pct, median_minutes_to_resolve, cost_inr_total, cost_per_rescue_inr}` (planned)
-  Proposed definition, pending the user's confirmation: **rescued** = resolved with a TMS write that keeps the parcel moving to the customer (re-attempt, address update or switch to prepaid). RTO and opt-out are resolved but not rescued. `rescued_pct = rescued / contacted`. Cost per rescue = model spend / rescued.
+  **Rescued** (confirmed by the user) = resolved with a TMS write that keeps the parcel moving to the customer (re-attempt, address update or switch to prepaid). RTO and opt-out are resolved but not rescued. `rescued_pct = rescued / contacted`. Cost per rescue = model spend / rescued.
 - Poll list and metrics every 5 s while visible.
 
 ## Demo
@@ -48,6 +49,8 @@ Conversation states: `contacted` (first message sent, waiting), `collecting` (so
 ## Errors
 
 Every error response is `{"error": {"code", "message"}}`, e.g. 401 `UNAUTHORIZED` (ops cookie missing or expired), 404 `NOT_FOUND` (unknown chat link), 409 `CONFLICT`, 422 `INVALID_INPUT`, 429 `DEMO_LIMIT`, 503 `TMS_UNAVAILABLE`.
+
+- `GET /api/demo/info` → `{ops_passcode}` for the demo start page (planned). The passcode is shown publicly on purpose (user's decision: sandbox data, judges have nobody to ask); it lives only in `OPS_PASSWORD` on the server.
 
 ## Privacy
 
