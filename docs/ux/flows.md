@@ -66,6 +66,7 @@ flowchart LR
 - **List row**: masked phone (98xxxxxx21), customer first name, brand, reason, language, state badge, last message time.
 - **Conversation view**: the same chat the customer sees (original text, no translation; each customer message carries the agent's understood intent in English, e.g. "Re-attempt: tomorrow evening"), plus a shipment card (AWB, brand, COD amount, attempt no., courier remark) and the timeline (NDR in, messages, writes with result, reminders, takeover).
 - **Takeover**: one button, or just send a message (sending takes over automatically); while the desk holds it the bot sends nothing. The row and the chat show "Desk is handling this"; no per-agent login in the pilot.
+- **Automated test chats** (`source: eval`, `read_only`): visible with an "Automated test" tag; takeover, hand back and the composer are disabled so graders' runs can't be broken.
 - **Metrics**: contacted, resolved, rescued %, median time to resolve, cost per rescue; filters apply to metrics too. Rescued = resolved by re-attempt, address update or prepaid; RTO and opt-out are resolved, not rescued.
 
 ## 3. Demo start page
