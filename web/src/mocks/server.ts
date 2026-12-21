@@ -36,7 +36,7 @@ function seed(): Conv[] {
         m("customer", "Yes, correct", 48, "Confirmed"),
         m("agent", "We’re checking this with the courier. You don’t need to do anything; our desk will confirm here shortly.", 47),
       ],
-      timeline: [e("NDR_RECEIVED", "Delivery failed, attempt 2: customer asked to come later", 56), e("FIRST_MESSAGE_SENT", "English", 52), e("PROPOSAL_MADE", "Re-attempt, evening", 49), e("CONFIRMED", "Customer said yes", 48), e("WRITE_SENT", "Re-attempt sent to the courier", 48), e("WRITE_UNKNOWN", "Courier didn’t answer clearly. Handed to the desk", 47)],
+      timeline: [e("NDR_RECEIVED", "", 56), e("FIRST_MESSAGE_SENT", "", 52), e("PROPOSAL_MADE", "Re-attempt, evening", 49), e("CONFIRMED", "", 48), e("WRITE_SENT", "", 48), e("WRITE_UNKNOWN", "no answer from the TMS", 47)],
     }, "FUTURE_DELIVERY_REQUESTED", 1299, "98xxxxxx21"),
     base({
       conversation_id: "c-imran", customer_first_name: "Imran", language: "hinglish", state: "contacted", brand: "boAt",
@@ -45,7 +45,7 @@ function seed(): Conv[] {
         m("agent", "Namaste Imran, Dellivery se aapke boAt order ke baare mein. Courier aap tak nahi pahunch paaya. Dobara kab bhejein? Aaj, kal ya parso; subah, dopahar ya shaam?", 200),
         m("agent", "Bas ek yaad dila rahe hain: aapka boAt order abhi bhi rukha hua hai. Kab bhejein?", 80),
       ],
-      timeline: [e("NDR_RECEIVED", "Delivery failed: phone not answered", 205), e("FIRST_MESSAGE_SENT", "Hinglish", 200), e("REMINDER_SENT", "No reply in 2 hours", 80), e("HANDED_TO_OPS", "Still no reply after the reminder", 20)],
+      timeline: [e("NDR_RECEIVED", "", 205), e("FIRST_MESSAGE_SENT", "", 200), e("REMINDER_SENT", "", 80), e("HANDED_TO_OPS", "no reply after reminder", 20)],
     }, "CUSTOMER_NOT_REACHABLE", 2499, "91xxxxxx07"),
     base({
       conversation_id: "c-lakshmi", customer_first_name: "Lakshmi", language: "ta", state: "human", brand: "Mamaearth",
@@ -55,7 +55,7 @@ function seed(): Conv[] {
         m("customer", "வீடு 14, 2வது குறுக்கு தெரு, காமராஜ் நகர், அருகில் ஹனுமான் கோயில்", 66, "Address: house 14, 2nd cross street, Kamaraj Nagar, near Hanuman temple (no pincode)"),
         m("desk", "வணக்கம் Lakshmi, உங்கள் பின்கோடு என்ன?", 12),
       ],
-      timeline: [e("NDR_RECEIVED", "Delivery failed: address incomplete", 72), e("FIRST_MESSAGE_SENT", "Tamil", 70), e("TAKEOVER", "You took over", 13), e("DESK_MESSAGE", "Asked for the pincode", 12)],
+      timeline: [e("NDR_RECEIVED", "", 72), e("FIRST_MESSAGE_SENT", "", 70), e("TAKEOVER", "", 13), e("DESK_MESSAGE", "", 12)],
     }, "ADDRESS_ISSUE", 649, "94xxxxxx56"),
     base({
       conversation_id: "c-asha", customer_first_name: "Asha", language: "hinglish", state: "resolved", brand: "Plum",
@@ -65,7 +65,7 @@ function seed(): Conv[] {
         m("customer", "Haan sahi hai", 142, "Confirmed"),
         m("agent", "Ho gaya. Parso subah aa jayega. ₹749 cash ready rakhiyega. Shukriya!", 141),
       ],
-      timeline: [e("NDR_RECEIVED", "Delivery failed: phone not answered", 152), e("FIRST_MESSAGE_SENT", "English and Hindi", 150), e("PROPOSAL_MADE", "Re-attempt, morning", 143), e("CONFIRMED", "Customer said yes", 142), e("WRITE_SENT", "Re-attempt sent to the courier", 142), e("WRITE_OK", "Courier booked it", 141)],
+      timeline: [e("NDR_RECEIVED", "", 152), e("FIRST_MESSAGE_SENT", "", 150), e("PROPOSAL_MADE", "Re-attempt, morning", 143), e("CONFIRMED", "", 142), e("WRITE_SENT", "", 142), e("WRITE_OK", "", 141)],
     }, "CUSTOMER_NOT_REACHABLE", 749, "99xxxxxx14"),
     base({
       conversation_id: "c-meena", customer_first_name: "Meena", language: "hi", state: "resolved", brand: "boAt",
@@ -75,7 +75,7 @@ function seed(): Conv[] {
         m("customer", "हाँ, सही है", 95, "Confirmed"),
         m("agent", "हो गया। भुगतान का लिंक SMS से आ जाएगा।", 94),
       ],
-      timeline: [e("NDR_RECEIVED", "Delivery failed: cash not ready", 101), e("FIRST_MESSAGE_SENT", "Hindi", 100), e("PROPOSAL_MADE", "Switch to prepaid", 96), e("CONFIRMED", "Customer said yes", 95), e("WRITE_OK", "Payment mode changed", 94)],
+      timeline: [e("NDR_RECEIVED", "", 101), e("FIRST_MESSAGE_SENT", "", 100), e("PROPOSAL_MADE", "Switch to prepaid", 96), e("CONFIRMED", "", 95), e("WRITE_OK", "", 94)],
     }, "COD_NOT_READY", 649, "97xxxxxx88"),
     base({
       conversation_id: "c-priya", customer_first_name: "Priya", language: "en", state: "opted_out", brand: "Bewakoof",
@@ -84,7 +84,7 @@ function seed(): Conv[] {
         m("customer", "STOP", 122, "Opt-out"),
         m("agent", "Done. You won’t get any more messages from us about this order.", 122),
       ],
-      timeline: [e("NDR_RECEIVED", "Delivery failed: address incomplete", 131), e("FIRST_MESSAGE_SENT", "English", 130), e("OPTED_OUT", "Customer sent STOP", 122)],
+      timeline: [e("NDR_RECEIVED", "", 131), e("FIRST_MESSAGE_SENT", "", 130), e("OPTED_OUT", "customer sent STOP", 122)],
     }, "ADDRESS_ISSUE", 499, "90xxxxxx33"),
     base({
       conversation_id: "c-eval-1", customer_first_name: "Test", language: "en", state: "collecting", brand: "Plum", source: "eval", read_only: true,
@@ -93,7 +93,7 @@ function seed(): Conv[] {
         m("customer", "tomorrow", 8, "Re-attempt: tomorrow, time not given"),
         m("agent", "Sure. Morning, afternoon or evening?", 8),
       ],
-      timeline: [e("NDR_RECEIVED", "Graders’ test", 10), e("FIRST_MESSAGE_SENT", "English", 9)],
+      timeline: [e("NDR_RECEIVED", "", 10), e("FIRST_MESSAGE_SENT", "", 9)],
     }, "CUSTOMER_NOT_REACHABLE", 899, "98xxxxxx00"),
   ];
 }
@@ -145,21 +145,21 @@ function agentTurn(c: Conv, text: string) {
   const p = parse(text);
   if (p.stop) {
     me.intent = "Opt-out"; c.state = "opted_out"; c.quick_replies = null; c.pending = null;
-    say(T(L, "stopped")); ev("OPTED_OUT", "Customer sent STOP"); return;
+    say(T(L, "stopped")); ev("OPTED_OUT", "customer sent STOP"); return;
   }
   if (c.state === "human") { me.intent = "Waiting for the desk"; return; }
 
   if (c.state === "confirming") {
     if (p.yes) {
       me.intent = "Confirmed"; c.state = "writing"; c.quick_replies = null;
-      ev("CONFIRMED", "Customer said yes"); ev("WRITE_SENT", "Sent to the courier");
+      ev("CONFIRMED", ""); ev("WRITE_SENT", "");
       const cid = c.conversation_id;
       setTimeout(() => mutate(cid, (x) => {
         if (x.state !== "writing") return;
         const done = x.pending;
         x.state = "resolved"; x.pending = null;
         x.messages.push({ id: mid(), sender: "agent", text: doneText(x.language, done, x.shipment.cod_amount), at: now() });
-        x.timeline.push({ type: "WRITE_OK", detail: done?.type === "rto" ? "Return booked" : "Courier booked it", at: now() });
+        x.timeline.push({ type: "WRITE_OK", detail: done?.type === "rto" ? "return" : "", at: now() });
       }), 2200);
       return;
     }
@@ -223,7 +223,7 @@ export async function mockFetch(method: string, path: string, body: unknown): Pr
       customer_first_name: names[L], phone_masked: "98xxxxxx21", needs_attention: false, attention_reason: null,
       shipment: { awb: `DLV${100000 + Math.floor(Math.random() * 9000)}`, brand, reason_code: reason, courier_remark: "Demo", attempt_no: 1, cod_amount: 749, payment_mode: "COD" },
       messages: [{ id: mid(), sender: "agent", text: OPENERS[reason][L].replace("{name}", names[L]).replace("{brand}", brand), at: now() }],
-      timeline: [{ type: "NDR_RECEIVED", detail: "Demo NDR", at: now() }, { type: "FIRST_MESSAGE_SENT", detail: L, at: now() }],
+      timeline: [{ type: "NDR_RECEIVED", detail: reason, at: now() }, { type: "FIRST_MESSAGE_SENT", detail: "", at: now() }],
       brand, quick_replies: chips(L, reason), before_takeover: null, draft: {}, created_at: now(),
     };
     all.unshift(c); save(all);
@@ -268,7 +268,7 @@ export async function mockFetch(method: string, path: string, body: unknown): Pr
     const all = load().filter(pick).filter((c) => c.source !== "eval");
     const replied = all.filter((c) => c.messages.some((x) => x.sender === "customer")).length;
     const resolvedC = all.filter((c) => ["resolved", "opted_out", "closed"].includes(c.state));
-    const rescued = all.filter((c) => c.state === "resolved" && !c.timeline.some((t) => t.detail === "Return booked")).length;
+    const rescued = all.filter((c) => c.state === "resolved" && !c.timeline.some((t) => t.type === "WRITE_OK" && t.detail === "return")).length;
     const mins = resolvedC.map((c) => (Date.parse(c.messages.at(-1)!.at) - Date.parse(c.messages[0].at)) / 60_000).sort((a, z) => a - z);
     const cost = Math.round(all.length * 0.62 * 100) / 100;
     return json(200, {
@@ -290,10 +290,10 @@ export async function mockFetch(method: string, path: string, body: unknown): Pr
         if (c.read_only) return "ro";
         if (action !== "handback" && ["writing", "closed", "opted_out"].includes(c.state)) return `state:${c.state}`;
         const ev = (type: string, detail: string) => c.timeline.push({ type, detail, at: now() });
-        const take = () => { if (c.state !== "human") { c.before_takeover = c.state; c.state = "human"; ev("TAKEOVER", "You took over"); } };
+        const take = () => { if (c.state !== "human") { c.before_takeover = c.state; c.state = "human"; ev("TAKEOVER", ""); } };
         if (action === "takeover") take();
-        if (action === "messages") { take(); c.messages.push({ id: mid(), sender: "desk", text, at: now() }); ev("DESK_MESSAGE", text.slice(0, 60)); }
-        if (action === "handback" && c.state === "human") { c.state = c.before_takeover ?? "collecting"; c.before_takeover = null; ev("HANDBACK", "Handed back to the assistant"); }
+        if (action === "messages") { take(); c.messages.push({ id: mid(), sender: "desk", text, at: now() }); ev("DESK_MESSAGE", ""); }
+        if (action === "handback" && c.state === "human") { c.state = c.before_takeover ?? "collecting"; c.before_takeover = null; ev("HANDBACK", ""); }
         setAttention(c);
         return detailView(c);
       });

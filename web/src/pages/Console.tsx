@@ -69,6 +69,7 @@ function Conversations({ filters, setFilters, onAuthError }: { filters: Filters;
   const [view, setView] = useState<"needs" | "all">("needs");
   const [showFilters, setShowFilters] = useState(false);
   const [items, setItems] = useState<ListItem[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [needsCount, setNeedsCount] = useState(0);
   const [openId, setOpenId] = useState<string | null>(() => new URLSearchParams(location.search).get("c"));
 
@@ -78,7 +79,8 @@ function Conversations({ filters, setFilters, onAuthError }: { filters: Filters;
       const needs = all.filter((i) => i.needs_attention);
       setNeedsCount(needs.filter((i) => i.attention_reason !== "desk_active").length);
       setItems(view === "needs" ? needs : all);
-    } catch (e) { onAuthError(e); }
+      setLoadError(false);
+    } catch (e) { setLoadError(true); onAuthError(e); }
   }, 5000, [view, JSON.stringify(filters)]);
 
   const open = (cid: string | null) => {
@@ -113,7 +115,8 @@ function Conversations({ filters, setFilters, onAuthError }: { filters: Filters;
           <label>Language<select className="select" value={filters.language ?? ""} onChange={set("language")}><option value="">Any</option>{Object.entries(LANGS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <div className="filters-actions"><button className="linkish" type="reset">Clear</button></div>
         </form>
-        {items === null ? <p className="loading" role="status">Loading…</p>
+        {loadError && <p className="field-error list-empty" role="alert">Couldn’t load conversations. Trying again…</p>}
+        {items === null ? (loadError ? null : <p className="loading" role="status">Loading…</p>)
           : items.length === 0 ? <p className="quiet list-empty">{view === "needs" ? "Nothing waiting." : "No conversations match."}</p>
           : (
             <ul className="list">
@@ -146,6 +149,11 @@ const EVENT_TEXT: Record<string, string> = {
   WRITE_SENT: "Sent to the courier", WRITE_OK: "Courier updated", WRITE_REJECTED: "Courier rejected the update", WRITE_UNKNOWN: "Courier didn’t answer clearly",
   WRITE_RECONCILED: "Courier update confirmed", REMINDER_SENT: "Reminder sent", HANDED_TO_OPS: "Handed to the desk", TAKEOVER: "Taken over",
   HANDBACK: "Handed back", DESK_MESSAGE: "", OPTED_OUT: "Customer stopped messages", CLOSED: "Chat closed",
+};
+/** The step's name, then the server's short note; a reason code becomes its plain name. */
+const eventLine = (e: TimelineEvent) => {
+  const detail = e.detail in REASONS ? REASONS[e.detail as keyof typeof REASONS] : e.detail;
+  return [EVENT_TEXT[e.type] || e.type, detail].filter(Boolean).join(": ");
 };
 const eventTone = (t: string) => (["WRITE_UNKNOWN", "WRITE_REJECTED", "HANDED_TO_OPS"].includes(t) ? "bad" : ["WRITE_OK", "WRITE_RECONCILED"].includes(t) ? "ok" : ["TAKEOVER", "HANDBACK"].includes(t) ? "person" : "");
 
@@ -190,7 +198,7 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
   const rows: ({ k: "m"; m: Detail["messages"][number] } | { k: "e"; e: TimelineEvent })[] = [
     ...d.messages.map((m) => ({ k: "m" as const, m })),
     ...d.timeline.filter((e) => e.type !== "DESK_MESSAGE" && e.type !== "FIRST_MESSAGE_SENT").map((e) => ({ k: "e" as const, e })),
-  ].sort((a, b) => (a.k === "m" ? a.m.at : a.e.at).localeCompare(b.k === "m" ? b.m.at : b.e.at) || (a.k === "m" ? -1 : 1));
+  ].sort((a, b) => Date.parse(a.k === "m" ? a.m.at : a.e.at) - Date.parse(b.k === "m" ? b.m.at : b.e.at) || (a.k === "m" ? -1 : 1));
 
   return (
     <div className="convo">
@@ -218,7 +226,7 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
       <ol className="thread ops-thread" ref={thread} aria-live="polite" aria-relevant="additions" aria-label="Messages and events">
         {rows.map((r) => r.k === "e" ? (
           <li key={`e${r.e.at}${r.e.type}`} className={`event${eventTone(r.e.type) ? ` event--${eventTone(r.e.type)}` : ""}`}>
-            <time dateTime={r.e.at}>{timeOf(r.e.at)}</time><span>{r.e.detail || EVENT_TEXT[r.e.type] || r.e.type}</span>
+            <time dateTime={r.e.at}>{timeOf(r.e.at)}</time><span>{eventLine(r.e)}</span>
           </li>
         ) : (
           <li key={r.m.id} className={`msg msg--${r.m.sender}`} lang={htmlLang(d.language)}>
@@ -252,8 +260,11 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
 
 function Metrics({ filters, onAuthError }: { filters: Filters; onAuthError: (e: unknown) => void }) {
   const [m, setM] = useState<MetricsData | null>(null);
-  usePoll(async () => { try { setM(await api.metrics(filters)); } catch (e) { onAuthError(e); } }, 5000, [JSON.stringify(filters)]);
-  if (!m) return <p className="loading" role="status">Loading…</p>;
+  const [failed, setFailed] = useState(false);
+  usePoll(async () => { try { setM(await api.metrics(filters)); setFailed(false); } catch (e) { setFailed(true); onAuthError(e); } }, 5000, [JSON.stringify(filters)]);
+  if (!m) return failed
+    ? <div className="figure"><img src="/figures/rack.svg" alt="" width="160" /><h2>Metrics aren’t available yet</h2><p>The numbers will show here as soon as the server provides them. Conversations work as usual.</p></div>
+    : <p className="loading" role="status">Loading…</p>;
   const pct = (n: number) => (m.contacted ? `${Math.round((n / m.contacted) * 1000) / 10}%` : "–");
   const active = Object.values(filters).filter(Boolean).length;
   return (
