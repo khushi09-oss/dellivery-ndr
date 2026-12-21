@@ -288,6 +288,7 @@ export async function mockFetch(method: string, path: string, body: unknown): Pr
       if (action === "messages" && (!text || text.length > 1000)) return err(422, "INVALID_INPUT", "Empty or too long");
       const r = mutate(cid, (c) => {
         if (c.read_only) return "ro";
+        if (action !== "handback" && ["writing", "closed", "opted_out"].includes(c.state)) return `state:${c.state}`;
         const ev = (type: string, detail: string) => c.timeline.push({ type, detail, at: now() });
         const take = () => { if (c.state !== "human") { c.before_takeover = c.state; c.state = "human"; ev("TAKEOVER", "You took over"); } };
         if (action === "takeover") take();
@@ -298,6 +299,7 @@ export async function mockFetch(method: string, path: string, body: unknown): Pr
       });
       if (r === null) return err(404, "NOT_FOUND", "No such conversation");
       if (r === "ro") return err(409, "CONFLICT", "Automated test chats can’t be changed");
+      if (typeof r === "string" && r.startsWith("state:")) return err(409, "CONFLICT", `conversation is ${r.slice(6)}`);
       return json(200, r);
     }
   }

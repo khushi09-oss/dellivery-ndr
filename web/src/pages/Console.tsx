@@ -173,7 +173,7 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
     setBusy(true); setError("");
     try { setD(await fn()); return true; }
     catch (e) {
-      if (e instanceof ApiError && e.status === 409) setError("This is an automated test chat, so it can’t be changed.");
+      if (e instanceof ApiError && e.status === 409) setError(d?.read_only ? "This is an automated test chat, so it can’t be changed." : `Not possible right now: ${e.message}`);
       else if (e instanceof ApiError && e.status === 401) onAuthError(e);
       else setError("That didn’t go through. Try again.");
       return false;
@@ -184,6 +184,8 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
   if (!d) return <p className="loading" role="status">Loading…</p>;
 
   const s = d.shipment, mine = d.state === "human";
+  // the server refuses take over and desk messages in these states (409)
+  const locked = d.state === "writing" || d.state === "closed" || d.state === "opted_out";
   // messages and timeline events in one line of time; desk messages already show as bubbles
   const rows: ({ k: "m"; m: Detail["messages"][number] } | { k: "e"; e: TimelineEvent })[] = [
     ...d.messages.map((m) => ({ k: "m" as const, m })),
@@ -200,7 +202,7 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
         </div>
         {!d.read_only && (() => {
           // one button that changes its job, so keyboard focus stays on it
-          const off = busy || (!mine && d.state === "opted_out");
+          const off = busy || (!mine && locked);
           return <button className={`btn${mine ? "" : " btn--primary"}`} aria-disabled={off || undefined}
             onClick={() => { if (!off) act(() => (mine ? api.handback(id) : api.takeover(id))); }}>{mine ? "Hand back to assistant" : "Take over"}</button>;
         })()}
@@ -229,7 +231,8 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
       </ol>
 
       <div className="ops-composer">
-        {!d.read_only && d.state !== "opted_out" && (
+        {d.state === "writing" && !mine && <p className="quiet">Saving to the courier. You can take over once it finishes.</p>}
+        {!d.read_only && !locked && (
           <form onSubmit={async (e) => { e.preventDefault(); if (!busy && text.trim() && await act(() => api.deskSend(id, text.trim()))) setText(""); }}>
             <label className="visually-hidden" htmlFor="desk-msg">Reply to {d.customer_first_name}</label>
             <input id="desk-msg" className="input" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)}
@@ -237,6 +240,7 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
             <button className="btn" aria-disabled={busy || !text.trim() || undefined}>Send</button>
           </form>
         )}
+        {d.state === "closed" && <p className="quiet">This chat was closed. Nobody can write to {d.customer_first_name} about this order.</p>}
         {d.state === "opted_out" && <p className="quiet">{d.customer_first_name} stopped messages. Nobody can write to them about this order.</p>}
         {error && <p className="field-error" role="alert">{error}</p>}
       </div>
