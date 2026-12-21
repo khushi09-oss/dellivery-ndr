@@ -31,7 +31,6 @@
 .start-card form { gap: var(--space-lg); }
 .start h1 { font-size: var(--text-3xl); max-width: 20ch; }
 .lead { color: var(--color-ink-2); max-width: 52ch; }
-.hero-figure { width: 220px; }
 fieldset { margin: 0; padding: 0; border: 0; display: grid; gap: var(--space-xs); min-inline-size: 0; }
 legend { margin-bottom: var(--space-xs); font-weight: 500; }
 .options { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
@@ -55,7 +54,6 @@ legend { margin-bottom: var(--space-xs); font-weight: 500; }
   .start-card { grid-template-columns: minmax(0, 1fr); }
   .start-card > * { padding: var(--space-lg); }
   .start h1 { font-size: var(--text-2xl); }
-  .hero-figure { width: 180px; }
   .how ol { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -221,3 +219,10 @@ legend { margin-bottom: var(--space-xs); font-weight: 500; }
 .kv > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-lg); padding: var(--space-sm) 0; border-bottom: var(--rule-hair) solid var(--color-rule); }
 .kv dd { margin: 0; }
 .kv .note { display: block; color: var(--color-muted); font-size: var(--text-xs); }
+
+/* empty states sit in the middle of their pane */
+.pane > .figure { flex: 1; }
+/* start page: the form column is shorter so its button shows without scrolling; the figure fills the ops column */
+.start-card section { display: flex; flex-direction: column; }
+.ops-figure { margin-top: auto; align-self: center; padding-top: var(--space-lg); }
+@media (max-width: 48rem) { .ops-figure { display: none; } }

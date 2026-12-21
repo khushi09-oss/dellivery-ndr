@@ -33,7 +33,6 @@ export default function Start() {
       <header className="brand"><img src="/logo.svg" alt="" width="28" height="28" /><span>NDR Rescue</span><span className="quiet">for Dellivery</span></header>
       <div className="start-card">
         <form onSubmit={start} aria-labelledby="start-title">
-          <img className="hero-figure" src="/figures/rerouted.svg" alt="" width="220" height="155" />
           <h1 id="start-title">Rescue a failed delivery</h1>
           <p className="lead">Play the customer whose cash-on-delivery parcel just failed. The assistant replies in your language.</p>
           <fieldset>
@@ -61,6 +60,7 @@ export default function Start() {
           {passcode && <div className="passcode"><span className="muted">Passcode</span><span className="measured">{passcode}</span></div>}
           <div><a className="btn btn--lg" href="/console" onClick={onLink}>Open ops console</a></div>
           {MOCK && <p className="quiet">Sample data: this build runs without the backend.</p>}
+          <img className="ops-figure" src="/figures/rack.svg" alt="" width="200" />
         </section>
       </div>
       <section className="how" aria-labelledby="how-title">
