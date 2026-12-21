@@ -18,8 +18,10 @@ from psycopg.types.json import Jsonb
 from app import agent, db, vault
 from app.slots import date_for, now_ist, problem
 from app.tms import TMS, TMSRejected, TMSUnavailable
+from app.tms.ratelimit import key_hash
 
 REPLY_DEADLINE_SECONDS = 240  # under Vercel's 300 s limit, leaving time to save the outcome
+SUPPORT_CONTACT = os.environ.get("SUPPORT_CONTACT", "the Dellivery support desk")
 
 
 class NotFound(Exception):
@@ -37,6 +39,23 @@ class Turn:
     action: dict | None = None  # {"id", "payload"} to send to the TMS after the transaction commits
 
 
+# How each confirmed outcome is written, and how to tell from the shipment that a write with a lost answer landed.
+SEND = {
+    "reattempt": lambda t, awb, p, k: t.reattempt(awb, p["date"], p["slot"], idempotency_key=k),
+    "address": lambda t, awb, p, k: t.update_address(awb, p["line1"], p["landmark"], p["city"], p["pincode"], idempotency_key=k),
+    "prepaid": lambda t, awb, p, k: t.switch_to_prepaid(awb, idempotency_key=k),
+    "rto": lambda t, awb, p, k: t.rto(awb, p["reason"], idempotency_key=k),
+    "opt_out": lambda t, awb, p, k: t.opt_out(awb, idempotency_key=k),
+}
+LANDED = {
+    "reattempt": lambda s, p: s.get("next_attempt") == {"date": p["date"], "slot": p["slot"]},
+    "address": lambda s, p: (s.get("address") or {}).get("pincode") == p["pincode"] and s["address"].get("line1") == p["line1"],
+    "prepaid": lambda s, p: s.get("payment_mode") not in (None, "COD"),
+    "rto": lambda s, p: s.get("status") == "RTO_CONFIRMED",
+    "opt_out": lambda s, p: s.get("opted_out") is True,
+}
+
+
 def start(awb: str, tms_api_key: str) -> tuple[str, list[str]]:
     ndr = make_tms(tms_api_key).get_ndr(awb)
     if ndr is None:
@@ -45,8 +64,8 @@ def start(awb: str, tms_api_key: str) -> tuple[str, list[str]]:
     lang = agent.FROM_TMS.get(customer.get("preferred_language"), "en")
     first_name = (customer.get("name") or "").split(" ")[0]
     phone = customer.get("phone")
+    phone_hash = vault.phone_hash(phone) if phone else None
     awb = ndr["awb"]  # the TMS's own value from here on
-    text = agent.opener(ndr["reason_code"], lang, first_name, ndr["brand"])
     cid = uuid.uuid4()
     with db.connect() as conn, conn.transaction():
         conn.execute(
@@ -58,13 +77,20 @@ def start(awb: str, tms_api_key: str) -> tuple[str, list[str]]:
                    attempted_at = EXCLUDED.attempted_at, payment_mode = EXCLUDED.payment_mode""",
             (awb, ndr["ndr_id"], ndr["brand"], ndr["reason_code"], ndr.get("courier_remark"), ndr.get("attempt_no"),
              ndr.get("attempted_at"), ndr.get("payment_mode"), ndr.get("cod_amount"), ndr["address"].get("city"),
-             first_name, vault.mask_phone(phone) if phone else None, vault.phone_hash(phone) if phone else None),
+             first_name, vault.mask_phone(phone) if phone else None, phone_hash),
         )
+        opted_out = phone_hash and conn.execute(
+            "SELECT 1 FROM opt_outs WHERE tenant = %s AND phone_hash = %s", (key_hash(tms_api_key), phone_hash)
+        ).fetchone()
         conn.execute(
-            "INSERT INTO conversations (id, awb, state, language, tms_key_enc) VALUES (%s, %s, 'contacted', %s, %s)",
-            (cid, awb, lang, vault.encrypt(tms_api_key)),
+            "INSERT INTO conversations (id, awb, state, language, tms_key_enc) VALUES (%s, %s, %s, %s, %s)",
+            (cid, awb, "opted_out" if opted_out else "contacted", lang, vault.encrypt(tms_api_key)),
         )
         _event(conn, awb, cid, "NDR_RECEIVED", ndr["reason_code"])
+        if opted_out:  # STOP is permanent for that phone number: no message at all
+            _event(conn, awb, cid, "OPTED_OUT", "number opted out earlier; not contacted")
+            return str(cid), []
+        text = agent.opener(ndr["reason_code"], lang, first_name, ndr["brand"])
         _message(conn, cid, "agent", text)
         _event(conn, awb, cid, "FIRST_MESSAGE_SENT")
     return str(cid), [text]
@@ -79,7 +105,8 @@ def handle(conversation_id: str, text: str) -> list[str]:
         conn.row_factory = dict_row
         with conn.transaction():
             conv = conn.execute(
-                "SELECT c.*, s.brand FROM conversations c JOIN shipments s USING (awb) WHERE c.id = %s FOR UPDATE OF c",
+                """SELECT c.*, s.brand, s.city, s.reason_code, s.phone_hash
+                   FROM conversations c JOIN shipments s USING (awb) WHERE c.id = %s FOR UPDATE OF c""",
                 (cid,),
             ).fetchone()
             if conv is None:
@@ -103,58 +130,100 @@ def _decide(conn, conv: dict, text: str) -> Turn:
     def say(key, **values):
         return agent.say(key, lang, **values)
 
-    state = conv["state"]
+    state, cid, awb = conv["state"], conv["id"], conv["awb"]
+    if state in ("opted_out", "closed", "human"):  # opted out and closed: never message again; human: the desk replies
+        return Turn([], "Message for the desk")
+    intent = agent.detect_intent(text)
+    if intent == "opt_out":  # immediate, whatever else was going on
+        if conv["phone_hash"]:
+            conn.execute(
+                "INSERT INTO opt_outs (tenant, phone_hash) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                (key_hash(vault.decrypt(conv["tms_key_enc"])), conv["phone_hash"]),
+            )
+        _save(conn, cid, "opted_out", None, None)
+        _event(conn, awb, cid, "OPTED_OUT", "customer sent STOP")
+        return Turn([say("opted_out")], "STOP: opted out", _new_action(conn, conv, {"type": "opt_out"}))
     if state == "writing":  # a write was confirmed but not finished (crash or a parallel message): resume it
         action = conn.execute(
-            "SELECT id, payload FROM actions WHERE conversation_id = %s AND status = 'pending' ORDER BY created_at DESC LIMIT 1",
-            (conv["id"],),
+            "SELECT id, payload FROM actions WHERE conversation_id = %s AND status = 'pending' AND type <> 'opt_out'"
+            " ORDER BY created_at DESC LIMIT 1",
+            (cid,),
         ).fetchone()
         return Turn([] if action else [say("busy")], "Message while updating", action)
     if state == "resolved":
         done = conn.execute(
             "SELECT payload FROM actions WHERE conversation_id = %s AND status = 'done' ORDER BY finished_at DESC LIMIT 1",
-            (conv["id"],),
+            (cid,),
         ).fetchone()
-        if done:
-            p = done["payload"]
-            return Turn([say("already_booked", **_shown(p, lang))], "Message after resolution")
+        if done and done["payload"]["type"] == "reattempt":
+            return Turn([say("already_booked", **_shown(done["payload"], lang))], "Message after resolution")
         return Turn([], "Message after resolution")
     if state == "failed":
         return Turn([say("checking")], "Message while ops check the write")
-    if state in ("human", "closed", "opted_out"):
-        return Turn([], "Message for the desk")
-
     now = now_ist()
-    day_offset, slot = agent.parse_day_slot(text)
-    day = date_for(day_offset, now).isoformat() if day_offset is not None else None
+    day_offset, slot = agent.parse_day_slot(text, now.weekday())
+    address = agent.parse_address(text)
+    if intent == "abuse" and (day_offset is not None or slot or address["pincode"]):
+        intent = None  # angry but still answering: handle the answer, don't close the chat
+    if intent == "abuse":
+        _save(conn, cid, "closed", None, None)
+        _event(conn, awb, cid, "CLOSED", "abusive message")
+        return Turn([say("close_politely", support=SUPPORT_CONTACT)], "Abusive: closed politely")
+    if intent == "discount":
+        return Turn([say("no_promise")], "Asked for a discount or refund: no promise made")
 
-    if state == "confirming":
-        pending = conv["pending"]
-        repeats_proposal = (day in (None, pending["date"])) and (slot in (None, pending["slot"]))
-        answer = agent.yes_no(text) if repeats_proposal else None
+    pending = conv["pending"]
+    if intent in ("rto", "prepaid"):
+        if pending and pending["type"] == intent:  # said it again: that is the confirmation
+            return _confirm(conn, conv, pending)
+        proposal = {"type": "rto", "reason": "Customer asked to return the order"} if intent == "rto" else {"type": "prepaid"}
+        return _propose(conn, conv, proposal, lang)
+
+    if state == "confirming" and not _changes(pending, day_offset, slot, address, now):
+        answer = agent.yes_no(text)
         if answer == "yes":
-            action_id = uuid.uuid4()
-            conn.execute(
-                "INSERT INTO actions (id, conversation_id, awb, type, payload, status) VALUES (%s, %s, %s, 'reattempt', %s, 'pending')",
-                (action_id, conv["id"], conv["awb"], Jsonb(pending)),
-            )
-            _save(conn, conv["id"], "writing", None, pending)
-            _event(conn, conv["awb"], conv["id"], "CONFIRMED", f"reattempt {pending['date']} {pending['slot']}")
-            return Turn([], f"Yes: confirm re-attempt {_intent(pending)}", {"id": action_id, "payload": pending})
+            return _confirm(conn, conv, pending)
         if answer == "no":
-            _save(conn, conv["id"], "collecting", None, None)
-            return Turn([say("what_change")], "No: wants to change the details")
-        draft = {"date": pending["date"], "slot": pending["slot"]}  # changing the proposal
-    else:
-        draft = conv["draft"] or {"date": None, "slot": None}
+            _save(conn, cid, "collecting", None, None)
+            return Turn([say("what_change" if pending["type"] in ("reattempt", "address") else agent.reason_question(conv["reason_code"]))],
+                        "No: wants to change the details")
 
-    if day is None and slot is None:
-        return Turn([say("ask_day_slot")], "Unclear")
-    if day:
-        draft["date"] = day
+    draft = conv["draft"] or {}
+    if state == "confirming" and pending["type"] in ("reattempt", "address"):
+        draft = dict(pending)  # changing the proposal: start from it
+    if address["pincode"] or (draft.get("type") == "address" and any(address.values())) or (
+        conv["reason_code"] == "ADDRESS_ISSUE" and address["line1"] and address["landmark"]
+    ):
+        return _address(conn, conv, draft if draft.get("type") == "address" else {}, address, say)
+    if day_offset is not None or slot:
+        return _reattempt(conn, conv, draft if draft.get("type", "reattempt") == "reattempt" else {}, day_offset, slot, now, say)
+    if conv["reason_code"] == "CUSTOMER_REFUSED" and state in ("contacted", "collecting"):
+        answer = agent.yes_no(text)
+        if answer == "yes":
+            _save(conn, cid, "collecting", {"type": "reattempt"}, None)
+            return Turn([say("ask_day_slot")], "Still wants the order")
+        if answer == "no":
+            return _propose(conn, conv, {"type": "rto", "reason": "Customer no longer wants the order"}, lang)
+    question = say("ask_address" if draft.get("type") == "address" else agent.reason_question(conv["reason_code"]))
+    return Turn([f"{say('redirect')} {question}"], "Off-topic or unclear")
+
+
+def _changes(pending, day_offset, slot, address, now) -> bool:
+    """Does the message carry new details instead of answering the yes/no question?"""
+    if pending["type"] == "reattempt":
+        day = date_for(day_offset, now).isoformat() if day_offset is not None else None
+        return day not in (None, pending["date"]) or slot not in (None, pending["slot"])
+    if pending["type"] == "address":
+        return any(address[k] not in (None, pending[k]) for k in ("line1", "landmark", "pincode"))
+    return day_offset is not None or slot is not None or address["pincode"] is not None
+
+
+def _reattempt(conn, conv, draft, day_offset, slot, now, say) -> Turn:
+    draft = {"type": "reattempt", "date": draft.get("date"), "slot": draft.get("slot")}
+    if day_offset is not None:
+        draft["date"] = date_for(day_offset, now).isoformat()
     if slot:
         draft["slot"] = slot
-
     if draft["date"]:
         why = problem(date.fromisoformat(draft["date"]), draft["slot"], now)
         if why:
@@ -162,23 +231,79 @@ def _decide(conn, conv: dict, text: str) -> Turn:
             _save(conn, conv["id"], "collecting", draft, None)
             return Turn([say(why)], f"Re-attempt refused: {why.replace('_', ' ')}")
         if draft["slot"]:
-            pending = {"type": "reattempt", "date": draft["date"], "slot": draft["slot"]}
-            _save(conn, conv["id"], "confirming", None, pending)
-            _event(conn, conv["awb"], conv["id"], "PROPOSAL_MADE", f"reattempt {pending['date']} {pending['slot']}")
-            return Turn([say("confirm_reattempt", **_shown(pending, lang))], f"Re-attempt: {_intent(pending)}")
+            return _propose(conn, conv, draft, conv["language"])
     _save(conn, conv["id"], "collecting", draft, None)
     known = f"day {draft['date']}" if draft["date"] else f"slot {draft['slot']}"
     return Turn([say("ask_slot" if draft["date"] else "ask_day")], f"Re-attempt, {known} so far")
 
 
+def _address(conn, conv, draft, found, say) -> Turn:
+    draft = {"type": "address"} | {k: found[k] or draft.get(k) for k in ("line1", "landmark", "pincode")}
+    pin = draft["pincode"]
+    if pin and len(pin) != 6:
+        draft["pincode"] = None
+        _save(conn, conv["id"], "collecting", draft, None)
+        return Turn([say("bad_pincode")], f"Address: pincode {pin} is not 6 digits")
+    if pin:
+        try:
+            check = make_tms(vault.decrypt(conv["tms_key_enc"])).check_pincode(pin)
+        except (TMSUnavailable, TMSRejected):
+            check = {"valid": True, "serviceable": True}  # the address write is checked by the TMS anyway
+        if not check.get("valid") or not check.get("serviceable"):
+            draft["pincode"] = None
+            _save(conn, conv["id"], "collecting", draft, None)
+            reply = say("not_serviceable", pincode=pin) if check.get("valid") else say("bad_pincode")
+            return Turn([reply], f"Address: pincode {pin} refused by the TMS check")
+    if not (draft["line1"] and any(ch.isdigit() for ch in draft["line1"])):
+        missing = "line1"
+    else:
+        missing = next((k for k in ("landmark", "pincode") if not draft[k]), None)
+    if missing:
+        _save(conn, conv["id"], "collecting", draft, None)
+        return Turn([say(f"ask_{missing}")], f"Address, {missing} missing")
+    return _propose(conn, conv, draft | {"city": conv["city"]}, conv["language"])
+
+
+def _propose(conn, conv, proposal: dict, lang: str) -> Turn:
+    _save(conn, conv["id"], "confirming", None, proposal)
+    _event(conn, conv["awb"], conv["id"], "PROPOSAL_MADE", _describe(proposal))
+    kind = proposal["type"]
+    if kind == "reattempt":
+        reply = agent.say("confirm_reattempt", lang, **_shown(proposal, lang))
+    elif kind == "address":
+        reply = agent.say("confirm_address", lang, line1=proposal["line1"], landmark=proposal["landmark"], pincode=proposal["pincode"])
+    elif kind == "rto":
+        reply = agent.say("confirm_rto", lang, brand=conv["brand"])
+    else:
+        reply = agent.say("confirm_prepaid", lang)
+    return Turn([reply], f"Proposed: {_describe(proposal)}")
+
+
+def _confirm(conn, conv, pending: dict) -> Turn:
+    action = _new_action(conn, conv, pending)
+    _save(conn, conv["id"], "writing", None, pending)
+    _event(conn, conv["awb"], conv["id"], "CONFIRMED", _describe(pending))
+    return Turn([], f"Yes: confirm {_describe(pending)}", action)
+
+
+def _new_action(conn, conv, payload: dict) -> dict:
+    action_id = uuid.uuid4()
+    conn.execute(
+        "INSERT INTO actions (id, conversation_id, awb, type, payload, status) VALUES (%s, %s, %s, %s, %s, 'pending')",
+        (action_id, conv["id"], conv["awb"], payload["type"], Jsonb(payload)),
+    )
+    return {"id": action_id, "payload": payload}
+
+
 def _write_back(conn, conv: dict, action: dict) -> list[str]:
     cid, awb, p, lang = conv["id"], conv["awb"], action["payload"], conv["language"]
+    kind = p["type"]
     tms = make_tms(vault.decrypt(conv["tms_key_enc"]))
     with conn.transaction():
-        _event(conn, awb, cid, "WRITE_SENT", f"reattempt {p['date']} {p['slot']}")
+        _event(conn, awb, cid, "WRITE_SENT", _describe(p))
+    result, status, event, detail = None, "done", "WRITE_OK", None
     try:
-        tms.reattempt(awb, p["date"], p["slot"], idempotency_key=str(action["id"]))
-        status, event, detail = "done", "WRITE_OK", None
+        result = SEND[kind](tms, awb, p, str(action["id"]))
     except TMSRejected as e:
         status, event, detail = "rejected", "WRITE_REJECTED", e.code
     except TMSUnavailable:
@@ -187,18 +312,34 @@ def _write_back(conn, conv: dict, action: dict) -> list[str]:
     with conn.transaction():
         conn.execute("UPDATE actions SET status = %s, detail = %s, finished_at = now() WHERE id = %s", (status, detail, action["id"]))
         _event(conn, awb, cid, event, detail)
+        if kind == "opt_out":  # already acknowledged; never message again, whatever the TMS said
+            if status != "done":
+                _event(conn, awb, cid, "HANDED_TO_OPS", f"opt-out write {status}")
+            return []
         if status == "done":
             _save(conn, cid, "resolved", None, None, resolved=True)
-            reply = agent.say("done_reattempt", lang, brand=conv["brand"], **_shown(p, lang))
-        elif status == "rejected":
-            _save(conn, cid, "collecting", None, None)
-            reply = agent.say("rejected", lang)
+            reply = _done_reply(conv, p, result, lang)
+        elif status == "rejected" and kind in ("reattempt", "address"):
+            draft = {k: v for k, v in p.items() if k != "pincode"} if kind == "address" else None
+            _save(conn, cid, "collecting", draft, None)
+            reply = (agent.say("not_serviceable", lang, pincode=p["pincode"]) if detail == "NOT_SERVICEABLE"
+                     else agent.say("bad_pincode", lang) if kind == "address" else agent.say("rejected", lang))
         else:
             _save(conn, cid, "failed", None, p)
-            _event(conn, awb, cid, "HANDED_TO_OPS", "write outcome unknown")
-            reply = agent.say("checking", lang)
+            _event(conn, awb, cid, "HANDED_TO_OPS", f"write {status}")
+            reply = agent.say("checking" if status == "unknown" else "write_failed", lang)
         _message(conn, cid, "agent", reply)
     return [reply]
+
+
+def _done_reply(conv, p, result, lang) -> str:
+    kind = p["type"]
+    if kind == "reattempt":
+        return agent.say("done_reattempt", lang, brand=conv["brand"], **_shown(p, lang))
+    if kind == "prepaid":
+        link = (result or {}).get("payment_link")
+        return agent.say("done_prepaid", lang, link=link) if link else agent.say("done_prepaid_no_link", lang)
+    return agent.say(f"done_{kind}", lang)
 
 
 def _reconcile(tms: TMS, awb: str, p: dict) -> tuple[str, str, str]:
@@ -207,17 +348,22 @@ def _reconcile(tms: TMS, awb: str, p: dict) -> tuple[str, str, str]:
         shipment = tms.get_shipment(awb)
     except (TMSUnavailable, TMSRejected):
         return "unknown", "WRITE_UNKNOWN", "no answer from the TMS"
-    if shipment.get("next_attempt") == {"date": p["date"], "slot": p["slot"]}:
+    if LANDED[p["type"]](shipment, p):
         return "done", "WRITE_RECONCILED", "confirmed on the shipment"
     return "unknown", "WRITE_UNKNOWN", "not visible on the shipment"
 
 
+def _describe(p: dict) -> str:
+    kind = p["type"]
+    if kind == "reattempt":
+        return f"reattempt {p.get('date')} {p.get('slot')}"
+    if kind == "address":
+        return f"address update, pincode {p.get('pincode')}"  # no street address in the timeline
+    return {"prepaid": "switch to prepaid", "rto": "return to origin", "opt_out": "opt-out"}[kind]
+
+
 def _shown(p: dict, lang: str) -> dict:
     return {"date": agent.show_date(date.fromisoformat(p["date"]), lang), "slot": agent.SLOT_NAMES[lang][p["slot"]]}
-
-
-def _intent(p: dict) -> str:
-    return f"{agent.show_date(date.fromisoformat(p['date']), 'en')} {p['slot']}"
 
 
 def _save(conn, cid, state, draft, pending, resolved=False):

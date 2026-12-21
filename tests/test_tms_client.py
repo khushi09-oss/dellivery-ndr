@@ -95,8 +95,8 @@ def test_write_retries_resend_the_same_idempotency_key_and_body():
 
 
 @pytest.mark.parametrize("call, path, body", [
-    (lambda t: t.update_address("A1", "Flat 302, Shanti Apts", "SBI ATM", "Pune", "411021", idempotency_key="k"),
-     "/v1/shipments/A1/address", {"line1": "Flat 302, Shanti Apts", "landmark": "SBI ATM", "city": "Pune", "pincode": "411021"}),
+    (lambda t: t.update_address("A1", "Flat 7C, Neel Kamal Society", "Axis Bank ATM", "Pune", "411021", idempotency_key="k"),
+     "/v1/shipments/A1/address", {"line1": "Flat 7C, Neel Kamal Society", "landmark": "Axis Bank ATM", "city": "Pune", "pincode": "411021"}),
     (lambda t: t.switch_to_prepaid("A1", idempotency_key="k"), "/v1/shipments/A1/payment-mode", {"mode": "prepaid"}),
     (lambda t: t.rto("A1", "customer says not ordered", idempotency_key="k"), "/v1/shipments/A1/rto", {"reason": "customer says not ordered"}),
     (lambda t: t.opt_out("A1", idempotency_key="k"), "/v1/shipments/A1/opt-out", {}),

@@ -72,3 +72,11 @@ CREATE TABLE IF NOT EXISTS events (
     at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS events_awb ON events (awb, id);
+
+-- Phones that sent STOP (keyed hash), per TMS tenant (SHA-256 of its API key). Checked before any first message.
+CREATE TABLE IF NOT EXISTS opt_outs (
+    tenant text NOT NULL,
+    phone_hash text NOT NULL,
+    at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant, phone_hash)
+);

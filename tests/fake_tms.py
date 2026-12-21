@@ -24,9 +24,12 @@ class FakeTMS:
         self.fail_writes = 0  # answer 500 without applying
         self.fail_reads = 0
         self.requests: list[httpx2.Request] = []
+        self.unserviceable = {"999999"}
 
-    def add_ndr(self, reason="CUSTOMER_NOT_REACHABLE", language=None, name="Kavya Sharma", phone="9167021521"):
+    def add_ndr(self, reason="CUSTOMER_NOT_REACHABLE", language=None, name="Kavya Sharma", phone="random"):
         awb = "DLVT" + uuid.uuid4().hex[:8].upper()
+        if phone == "random":  # each customer their own number, so one test's STOP never blocks another
+            phone = "9" + str(uuid.uuid4().int)[:9]
         address = {"line1": "108, Civil Lines", "city": "Mumbai", "pincode": "400013"}
         self.ndrs[awb] = {
             "ndr_id": "NDRT" + uuid.uuid4().hex[:8].upper(), "awb": awb, "brand": "Wakefit", "reason_code": reason,
@@ -57,6 +60,10 @@ class FakeTMS:
                 awb = request.url.params.get("awb")
                 data = [self.ndrs[awb]] if awb in self.ndrs else []
                 return httpx2.Response(200, json={"data": data, "page": 1, "per_page": 50, "total": len(data), "next_page": None})
+            if path.startswith("/v1/pincodes/"):
+                pin = path.rsplit("/", 1)[1]
+                valid = len(pin) == 6 and pin.isdigit()
+                return httpx2.Response(200, json={"pincode": pin, "valid": valid, "serviceable": valid and pin not in self.unserviceable})
             if path.startswith("/v1/shipments/"):
                 awb = path.rsplit("/", 1)[1]
                 return httpx2.Response(200, json=self.shipments[awb]) if awb in self.shipments else _error(404, "NOT_FOUND")
@@ -94,5 +101,19 @@ class FakeTMS:
             shipment["next_attempt"] = {"date": body["date"], "slot": body["slot"]}
             shipment["timeline"].append({"at": "2026-12-21T05:00:00.000Z", "event": "REATTEMPT_SCHEDULED",
                                          "detail": f"{body['date']} {body['slot']}"})
+        elif action == "address":
+            pin = body.get("pincode", "")
+            if not (len(pin) == 6 and pin.isdigit()):
+                return _error(422, "BAD_PINCODE", "pincode must be 6 digits")
+            if pin in self.unserviceable:
+                return _error(422, "NOT_SERVICEABLE", "We do not deliver to this pincode")
+            shipment["address"] = {k: body[k] for k in ("line1", "landmark", "city", "pincode")}
+        elif action == "payment-mode":
+            shipment["payment_mode"] = "PREPAID_PENDING"
+            shipment["payment_link"] = f"https://pay.dellivery.example/{awb}"
+        elif action == "rto":
+            shipment["status"] = "RTO_CONFIRMED"
+        elif action == "opt-out":
+            shipment["opted_out"] = True
         self.applied.append((awb, action, body))
-        return httpx2.Response(200, json={k: v for k, v in shipment.items() if k != "timeline"} | {"payment_link": None})
+        return httpx2.Response(200, json={"payment_link": None} | {k: v for k, v in shipment.items() if k != "timeline"})
