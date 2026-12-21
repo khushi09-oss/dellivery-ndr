@@ -1,0 +1,23 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "./tokens.css";
+import "./base.css";
+import "./app.css";
+import { usePath } from "./lib";
+import Start from "./pages/Start";
+import Chat from "./pages/Chat";
+import Console from "./pages/Console";
+
+// ?theme=dark switches the palette; light is the default.
+const theme = new URLSearchParams(location.search).get("theme");
+if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;
+
+function App() {
+  const path = usePath().split("?")[0];
+  const chat = path.match(/^\/chat\/([^/]+)\/?$/);
+  if (chat) return <Chat id={decodeURIComponent(chat[1])} />;
+  if (path === "/console" || path === "/console/metrics") return <Console tab={path.endsWith("/metrics") ? "metrics" : "conversations"} />;
+  return <Start />;
+}
+
+createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);

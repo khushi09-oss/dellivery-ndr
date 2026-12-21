@@ -1,0 +1,75 @@
+import { useEffect, useState } from "react";
+import { api, ApiError, MOCK, type Lang, type ReasonCode } from "../api";
+import { LANGS, REASONS, navigate, onLink } from "../lib";
+
+const LANG_LABELS: Record<Lang, { label: string; lang?: string }> = {
+  en: { label: "English" }, hinglish: { label: "Hinglish" }, hi: { label: "हिंदी", lang: "hi" }, ta: { label: "தமிழ்", lang: "ta" },
+};
+
+export default function Start() {
+  const [reason, setReason] = useState<ReasonCode>("CUSTOMER_NOT_REACHABLE");
+  const [lang, setLang] = useState<Lang>("en");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [passcode, setPasscode] = useState<string | null>(null);
+
+  useEffect(() => { document.title = "NDR Rescue for Dellivery"; api.demoInfo().then((d) => setPasscode(d.ops_passcode), () => setPasscode("")); }, []);
+
+  async function start(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError("");
+    try {
+      const { conversation_id } = await api.startDemo(reason, lang);
+      navigate(`/chat/${encodeURIComponent(conversation_id)}`);
+    } catch (err) {
+      setBusy(false);
+      setError(err instanceof ApiError && err.status === 429 ? "Today’s demo limit is reached. The ops console still works." : "Couldn’t start a chat. Try again in a moment.");
+    }
+  }
+
+  return (
+    <main className="start">
+      <header className="brand"><img src="/logo.svg" alt="" width="28" height="28" /><span>NDR Rescue</span><span className="quiet">for Dellivery</span></header>
+      <div className="start-card">
+        <form onSubmit={start} aria-labelledby="start-title">
+          <img className="hero-figure" src="/figures/rerouted.svg" alt="" width="220" height="155" />
+          <h1 id="start-title">Rescue a failed delivery</h1>
+          <p className="lead">Play the customer whose cash-on-delivery parcel just failed. The assistant replies in your language.</p>
+          <fieldset>
+            <legend>Why it failed</legend>
+            <div className="options">
+              {(Object.keys(REASONS) as ReasonCode[]).map((r) => (
+                <label className="option" key={r}><input type="radio" name="reason" checked={reason === r} onChange={() => setReason(r)} /><span>{REASONS[r]}</span></label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Language</legend>
+            <div className="options">
+              {(Object.keys(LANGS) as Lang[]).map((l) => (
+                <label className="option" key={l}><input type="radio" name="lang" checked={lang === l} onChange={() => setLang(l)} /><span lang={LANG_LABELS[l].lang}>{LANG_LABELS[l].label}</span></label>
+              ))}
+            </div>
+          </fieldset>
+          <div><button className="btn btn--primary btn--lg" disabled={busy}>{busy ? "Starting…" : "Start as customer"}</button></div>
+          {error && <p className="field-error" role="alert">{error}</p>}
+        </form>
+        <section aria-labelledby="ops-title">
+          <h2 id="ops-title">Ops console</h2>
+          <p className="muted">Watch every chat live, take over, and see what was rescued.</p>
+          {passcode && <div className="passcode"><span className="muted">Passcode</span><span className="measured">{passcode}</span></div>}
+          <div><a className="btn btn--lg" href="/console" onClick={onLink}>Open ops console</a></div>
+          {MOCK && <p className="quiet">Sample data: this build runs without the backend.</p>}
+        </section>
+      </div>
+      <section className="how" aria-labelledby="how-title">
+        <h2 id="how-title">How it works</h2>
+        <ol>
+          <li><img src="/figures/rerouted.svg" alt="" height="96" /><h3>A delivery fails</h3><p>The courier marks it, and the customer gets a message in their language.</p></li>
+          <li><img src="/figures/calendar.svg" alt="" height="96" /><h3>They pick a fix in chat</h3><p>Come again, change the address, or pay online. One tap, then a read-back to confirm.</p></li>
+          <li><img src="/figures/rack.svg" alt="" height="96" /><h3>The desk sees only what needs a person</h3><p>The courier is updated for them. Anything unclear lands with your team.</p></li>
+        </ol>
+      </section>
+    </main>
+  );
+}

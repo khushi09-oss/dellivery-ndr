@@ -1,0 +1,262 @@
+import { useEffect, useRef, useState } from "react";
+import { api, ApiError, MOCK, type Detail, type Filters, type ListItem, type Metrics as MetricsData, type TimelineEvent } from "../api";
+import { ATTENTION, LANGS, REASONS, STATES, inr, onLink, timeOf, usePoll, whenOf } from "../lib";
+
+type Tab = "conversations" | "metrics";
+
+export default function Console({ tab }: { tab: Tab }) {
+  const [authed, setAuthed] = useState<boolean | null>(null);
+  const [filters, setFilters] = useState<Filters>({});
+  const onAuthError = (e: unknown) => { if (e instanceof ApiError && e.status === 401) setAuthed(false); else throw e; };
+
+  useEffect(() => { document.title = tab === "metrics" ? "Metrics · NDR Rescue" : "Conversations · NDR Rescue"; }, [tab]);
+  useEffect(() => { api.list({ needs_attention: true }).then(() => setAuthed(true), (e) => { if (e instanceof ApiError && e.status === 401) setAuthed(false); else setAuthed(true); }); }, []);
+
+  if (authed === null) return <p className="loading" role="status">Loading…</p>;
+  if (!authed) return <Login onDone={() => setAuthed(true)} />;
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <a className="wordmark" href="/" onClick={onLink}><img src="/logo.svg" alt="" width="22" height="22" /><span className="wm-text">NDR Rescue <span className="quiet">for Dellivery</span></span></a>
+        <nav className="nav-tabs" aria-label="Sections">
+          <a href="/console" onClick={onLink} aria-current={tab === "conversations" ? "page" : undefined}>Conversations</a>
+          <a href="/console/metrics" onClick={onLink} aria-current={tab === "metrics" ? "page" : undefined}>Metrics</a>
+        </nav>
+        <span className="spacer" />
+        {MOCK && <span className="quiet sample">Sample data</span>}
+      </header>
+      {tab === "metrics"
+        ? <Metrics filters={filters} onAuthError={onAuthError} />
+        : <Conversations filters={filters} setFilters={setFilters} onAuthError={onAuthError} />}
+    </div>
+  );
+}
+
+function Login({ onDone }: { onDone: () => void }) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError("");
+    try { await api.login(code.trim()); onDone(); }
+    catch (err) { setError(err instanceof ApiError && err.status === 401 ? "That passcode didn’t work. Check it on the start page and try again." : "Couldn’t reach the server. Try again in a moment."); }
+    finally { setBusy(false); }
+  }
+  return (
+    <main className="start start--narrow">
+      <header className="brand"><img src="/logo.svg" alt="" width="28" height="28" /><span>NDR Rescue</span><span className="quiet">for Dellivery</span></header>
+      <form className="login-card" onSubmit={submit} aria-labelledby="login-title">
+        <img src="/figures/rack.svg" alt="" height="88" />
+        <h1 id="login-title">Ops console</h1>
+        <p className="muted">Enter the desk passcode. For the demo it is on the start page.</p>
+        <label htmlFor="passcode">Passcode</label>
+        <input id="passcode" className="input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} autoFocus
+          aria-invalid={error ? true : undefined} aria-describedby={error ? "passcode-error" : undefined} />
+        {error && <p id="passcode-error" className="field-error" role="alert">{error}</p>}
+        <button className="btn btn--primary btn--lg" disabled={busy || !code.trim()}>{busy ? "Signing in…" : "Sign in"}</button>
+        <a className="linkish" href="/" onClick={onLink}>Back to start</a>
+      </form>
+    </main>
+  );
+}
+
+/* ---------- conversations ---------- */
+
+function Conversations({ filters, setFilters, onAuthError }: { filters: Filters; setFilters: (f: Filters) => void; onAuthError: (e: unknown) => void }) {
+  const [view, setView] = useState<"needs" | "all">("needs");
+  const [showFilters, setShowFilters] = useState(false);
+  const [items, setItems] = useState<ListItem[] | null>(null);
+  const [needsCount, setNeedsCount] = useState(0);
+  const [openId, setOpenId] = useState<string | null>(() => new URLSearchParams(location.search).get("c"));
+
+  usePoll(async () => {
+    try {
+      const all = (await api.list(filters)).items;
+      const needs = all.filter((i) => i.needs_attention);
+      setNeedsCount(needs.filter((i) => i.attention_reason !== "desk_active").length);
+      setItems(view === "needs" ? needs : all);
+    } catch (e) { onAuthError(e); }
+  }, 5000, [view, JSON.stringify(filters)]);
+
+  const open = (cid: string | null) => {
+    setOpenId(cid);
+    const u = new URL(location.href);
+    if (cid) u.searchParams.set("c", cid); else u.searchParams.delete("c");
+    history.replaceState(null, "", u);
+  };
+
+  const brands = [...new Set((items ?? []).map((i) => i.brand))].sort();
+  const set = (k: keyof Filters) => (e: React.ChangeEvent<HTMLSelectElement>) => setFilters({ ...filters, [k]: e.target.value || undefined });
+  const active = Object.values(filters).filter(Boolean).length;
+
+  return (
+    <div className="panes" data-open={openId ? "true" : "false"}>
+      <nav className="pane" aria-label="Conversations">
+        <div className="list-head">
+          <div className="seg" role="group" aria-label="Show">
+            <button aria-pressed={view === "needs"} onClick={() => setView("needs")}>Needs you{needsCount > 0 && <span className="count">{needsCount}</span>}</button>
+            <button aria-pressed={view === "all"} onClick={() => setView("all")}>All</button>
+          </div>
+          <button className="linkish" aria-expanded={showFilters} aria-controls="filters" onClick={() => setShowFilters(!showFilters)}>Filters{active ? ` (${active})` : ""}</button>
+        </div>
+        <form className="filters" id="filters" hidden={!showFilters} onSubmit={(e) => e.preventDefault()} onReset={() => setFilters({})} aria-label="Filters">
+          <label>State<select className="select" value={filters.state ?? ""} onChange={set("state")}><option value="">Any</option>{Object.entries(STATES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Why it failed<select className="select" value={filters.reason_code ?? ""} onChange={set("reason_code")}><option value="">Any</option>{Object.entries(REASONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Brand<select className="select" value={filters.brand ?? ""} onChange={set("brand")}><option value="">Any</option>{[...new Set([...brands, ...(filters.brand ? [filters.brand] : [])])].map((b) => <option key={b}>{b}</option>)}</select></label>
+          <label>Language<select className="select" value={filters.language ?? ""} onChange={set("language")}><option value="">Any</option>{Object.entries(LANGS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <div className="filters-actions"><button className="linkish" type="reset">Clear</button></div>
+        </form>
+        {items === null ? <p className="loading" role="status">Loading…</p>
+          : items.length === 0 ? <p className="quiet list-empty">{view === "needs" ? "Nothing waiting." : "No conversations match."}</p>
+          : (
+            <ul className="list">
+              {items.map((i) => (
+                <li key={i.conversation_id}>
+                  <button className="item" aria-current={i.conversation_id === openId ? "true" : undefined} onClick={() => open(i.conversation_id)}>
+                    <span className="name">{i.customer_first_name}{i.source === "eval" && <span className="tag">Automated test</span>}</span>
+                    <span className="time">{whenOf(i.last_message_at)}</span>
+                    <span className={`line${i.attention_reason && i.attention_reason !== "desk_active" ? " line--attn" : ""}`}>
+                      {i.attention_reason ? ATTENTION[i.attention_reason] : `${STATES[i.state]} · ${i.brand}`}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+      </nav>
+      <main className="pane" aria-label="Conversation">
+        {openId ? <Conversation id={openId} onClose={() => open(null)} onAuthError={onAuthError} />
+          : view === "needs" && items?.length === 0
+            ? <div className="figure fade-in"><img src="/figures/rack.svg" alt="" width="200" /><h2>All caught up</h2><p>{active ? "Nothing needs a person with these filters." : "The assistant is handling every chat. Anything that needs a person lands here."}</p></div>
+            : <div className="figure"><p>Pick a conversation to read it.</p></div>}
+      </main>
+    </div>
+  );
+}
+
+const EVENT_TEXT: Record<string, string> = {
+  NDR_RECEIVED: "Delivery failed", FIRST_MESSAGE_SENT: "First message sent", PROPOSAL_MADE: "Proposed", CONFIRMED: "Customer confirmed",
+  WRITE_SENT: "Sent to the courier", WRITE_OK: "Courier updated", WRITE_REJECTED: "Courier rejected the update", WRITE_UNKNOWN: "Courier didn’t answer clearly",
+  WRITE_RECONCILED: "Courier update confirmed", REMINDER_SENT: "Reminder sent", HANDED_TO_OPS: "Handed to the desk", TAKEOVER: "Taken over",
+  HANDBACK: "Handed back", DESK_MESSAGE: "", OPTED_OUT: "Customer stopped messages", CLOSED: "Chat closed",
+};
+const eventTone = (t: string) => (["WRITE_UNKNOWN", "WRITE_REJECTED", "HANDED_TO_OPS"].includes(t) ? "bad" : ["WRITE_OK", "WRITE_RECONCILED"].includes(t) ? "ok" : ["TAKEOVER", "HANDBACK"].includes(t) ? "person" : "");
+
+function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () => void; onAuthError: (e: unknown) => void }) {
+  const [d, setD] = useState<Detail | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const thread = useRef<HTMLOListElement>(null);
+
+  usePoll(async () => {
+    try { setD(await api.detail(id)); setMissing(false); }
+    catch (e) { if (e instanceof ApiError && e.status === 404) setMissing(true); else onAuthError(e); }
+  }, 5000, [id]);
+  useEffect(() => { setD(null); setText(""); setError(""); }, [id]);
+  const size = (d?.messages.length ?? 0) + (d?.timeline.length ?? 0);
+  useEffect(() => { thread.current?.scrollTo({ top: thread.current.scrollHeight }); }, [size]);
+
+  async function act(fn: () => Promise<Detail>) {
+    setBusy(true); setError("");
+    try { setD(await fn()); return true; }
+    catch (e) {
+      if (e instanceof ApiError && e.status === 409) setError("This is an automated test chat, so it can’t be changed.");
+      else if (e instanceof ApiError && e.status === 401) onAuthError(e);
+      else setError("That didn’t go through. Try again.");
+      return false;
+    } finally { setBusy(false); }
+  }
+
+  if (missing) return <div className="figure"><p>This conversation no longer exists.</p><button className="btn" onClick={onClose}>Back to the list</button></div>;
+  if (!d) return <p className="loading" role="status">Loading…</p>;
+
+  const s = d.shipment, mine = d.state === "human";
+  // messages and timeline events in one line of time; desk messages already show as bubbles
+  const rows: ({ k: "m"; m: Detail["messages"][number] } | { k: "e"; e: TimelineEvent })[] = [
+    ...d.messages.map((m) => ({ k: "m" as const, m })),
+    ...d.timeline.filter((e) => e.type !== "DESK_MESSAGE" && e.type !== "FIRST_MESSAGE_SENT").map((e) => ({ k: "e" as const, e })),
+  ].sort((a, b) => (a.k === "m" ? a.m.at : a.e.at).localeCompare(b.k === "m" ? b.m.at : b.e.at) || (a.k === "m" ? -1 : 1));
+
+  return (
+    <div className="convo">
+      <header className="convo-head">
+        <button className="linkish mobile-only" onClick={onClose} aria-label="Back to the list">←</button>
+        <div>
+          <h2>{d.customer_first_name}{d.read_only && <span className="tag">Automated test</span>}</h2>
+          <p>{s.brand} order, {inr(s.cod_amount)} {s.payment_mode === "COD" ? "cash on delivery" : s.payment_mode.toLowerCase()}. {REASONS[s.reason_code]}. Writes in {LANGS[d.language]}. <span className="measured">{d.phone_masked}</span> · <span className="measured">{s.awb}</span></p>
+        </div>
+        {!d.read_only && (mine
+          ? <button className="btn" disabled={busy} onClick={() => act(() => api.handback(id))}>Hand back to assistant</button>
+          : <button className="btn btn--primary" disabled={busy || d.state === "opted_out"} onClick={() => act(() => api.takeover(id))}>Take over</button>)}
+      </header>
+
+      <div className="banners">
+      {d.attention_reason === "write_unknown" && <p className="banner"><strong>Courier save unclear.</strong> The update may not be booked. Take over and confirm with {d.customer_first_name}.</p>}
+      {d.attention_reason === "no_reply" && <p className="banner"><strong>No reply after the reminder.</strong> A message from a person often gets an answer.</p>}
+      {mine && <p className="banner"><strong>You are replying to {d.customer_first_name}.</strong> The assistant is paused until you hand back.</p>}
+      {d.read_only && <p className="banner banner--quiet">The graders’ automated test is running here. You can watch, but not reply.</p>}
+      </div>
+
+      <ol className="thread ops-thread" ref={thread} aria-live="polite" aria-relevant="additions" aria-label="Messages and events">
+        {rows.map((r) => r.k === "e" ? (
+          <li key={`e${r.e.at}${r.e.type}`} className={`event${eventTone(r.e.type) ? ` event--${eventTone(r.e.type)}` : ""}`}>
+            <time dateTime={r.e.at}>{timeOf(r.e.at)}</time><span>{r.e.detail || EVENT_TEXT[r.e.type] || r.e.type}</span>
+          </li>
+        ) : (
+          <li key={r.m.id} className={`msg msg--${r.m.sender}`}>
+            {r.m.sender === "desk" && <span className="who">You, Dellivery desk</span>}
+            {r.m.text}
+            {r.m.intent && <span className="intent">Understood: {r.m.intent}</span>}
+            <time dateTime={r.m.at}>{timeOf(r.m.at)}</time>
+          </li>
+        ))}
+      </ol>
+
+      <div className="ops-composer">
+        {!d.read_only && d.state !== "opted_out" && (
+          <form onSubmit={async (e) => { e.preventDefault(); if (text.trim() && await act(() => api.deskSend(id, text.trim()))) setText(""); }}>
+            <label className="visually-hidden" htmlFor="desk-msg">Reply to {d.customer_first_name}</label>
+            <input id="desk-msg" className="input" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)}
+              placeholder={mine ? `Reply to ${d.customer_first_name}` : `Reply to ${d.customer_first_name} (pauses the assistant)`} autoComplete="off" />
+            <button className="btn" disabled={busy || !text.trim()}>Send</button>
+          </form>
+        )}
+        {d.state === "opted_out" && <p className="quiet">{d.customer_first_name} stopped messages. Nobody can write to them about this order.</p>}
+        {error && <p className="field-error" role="alert">{error}</p>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- metrics ---------- */
+
+function Metrics({ filters, onAuthError }: { filters: Filters; onAuthError: (e: unknown) => void }) {
+  const [m, setM] = useState<MetricsData | null>(null);
+  usePoll(async () => { try { setM(await api.metrics(filters)); } catch (e) { onAuthError(e); } }, 5000, [JSON.stringify(filters)]);
+  if (!m) return <p className="loading" role="status">Loading…</p>;
+  const pct = (n: number) => (m.contacted ? `${Math.round((n / m.contacted) * 1000) / 10}%` : "–");
+  const active = Object.values(filters).filter(Boolean).length;
+  return (
+    <main className="metrics-page">
+      <header><h1>Pilot so far</h1>{active > 0 && <span className="quiet">{active} filter{active > 1 ? "s" : ""} on</span>}</header>
+      <p><strong>{m.rescued} parcel{m.rescued === 1 ? "" : "s"} rescued</strong> out of {m.contacted} customer{m.contacted === 1 ? "" : "s"} reached: re-booked, address fixed or paid online instead of going back.</p>
+      <table className="funnel">
+        <thead><tr><th scope="col">Step</th><th scope="col" className="num">Count</th><th scope="col" className="num">Share of contacted</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Contacted</th><td className="num">{m.contacted}</td><td className="num">{m.contacted ? "100%" : "–"}</td></tr>
+          <tr><th scope="row">Replied</th><td className="num">{m.replied}</td><td className="num">{pct(m.replied)}</td></tr>
+          <tr><th scope="row">Resolved<span className="note">Includes returns and opt-outs</span></th><td className="num">{m.resolved}</td><td className="num">{pct(m.resolved)}</td></tr>
+          <tr className="lead"><th scope="row">Rescued</th><td className="num">{m.rescued}</td><td className="num">{m.contacted ? `${Math.round(m.rescued_pct * 1000) / 10}%` : "–"}</td></tr>
+        </tbody>
+        <tbody>
+          <tr><th scope="row">Median time to resolve</th><td className="num" colSpan={2}>{m.median_minutes_to_resolve === null ? "–" : `${m.median_minutes_to_resolve} min`}</td></tr>
+          <tr><th scope="row">Cost per rescue<span className="note">AI spend divided by rescued parcels ({inr(m.cost_inr_total)} in all)</span></th><td className="num" colSpan={2}>{m.cost_per_rescue_inr === null ? "–" : inr(m.cost_per_rescue_inr)}</td></tr>
+        </tbody>
+      </table>
+    </main>
+  );
+}

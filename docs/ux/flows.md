@@ -77,7 +77,7 @@ flowchart LR
 Landing page at `/`, which also works as the homepage: one line on what this is; pick a failure reason and a language, press "Start as customer" (creates a fresh sandbox NDR via `POST /api/demo/conversations`, opens `/chat/{conversation_id}`); one "Open ops console" button (`/console`, passcode login; the passcode is printed on this page for judges). Daily demo cap shows a friendly message. Below it, "How it works" in three steps (a delivery fails; they pick a fix in chat; the desk sees only what needs a person), each with a line drawing.
 
 ### Chat link problems
-- **Closed**: the order is already sorted; say so and point to the courier's SMS for anything new.
+- **Closed** (`closed` or `opted_out`): the history stays readable and the composer is replaced by one line saying the chat has ended or messages are stopped.
 - **Not found**: ask them to open the link from their latest message again.
 - **Offline**: keep the chat, show the unsent message as "Not sent yet" and send it when the connection is back.
 
