@@ -19,6 +19,7 @@ class FakeTMS:
         self.ndrs: dict[str, dict] = {}
         self.shipments: dict[str, dict] = {}
         self.applied: list[tuple[str, str, dict]] = []  # writes that changed a shipment
+        self.sandbox_created: list[dict] = []  # bodies sent to POST /v1/sandbox/ndr
         self.answers: dict[str, httpx2.Response] = {}  # idempotency key -> first answer
         self.lose_write_responses = 0  # apply the write, then answer 500 (lost response)
         self.fail_writes = 0  # answer 500 without applying
@@ -67,6 +68,12 @@ class FakeTMS:
             if path.startswith("/v1/shipments/"):
                 awb = path.rsplit("/", 1)[1]
                 return httpx2.Response(200, json=self.shipments[awb]) if awb in self.shipments else _error(404, "NOT_FOUND")
+        if request.method == "POST" and path == "/v1/sandbox/ndr":
+            body = json.loads(request.content)
+            self.sandbox_created.append(body)
+            # Like the real sandbox (probed 23 Dec 2026): every created NDR gets the same phone number.
+            awb = self.add_ndr(reason=body["reason_code"], language=body["language"], name=body["customer_name"], phone="9876500000")
+            return httpx2.Response(201, json=self.ndrs[awb])
         if request.method == "POST" and path.startswith("/v1/shipments/"):
             return self._write(request, path)
         return _error(404, "NOT_FOUND")

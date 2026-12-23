@@ -48,13 +48,13 @@ Conversation states: `contacted` (first message sent, waiting), `collecting` (so
 
 ## Demo
 
-- `POST /api/demo/conversations` `{"reason_code", "language"}` → `{conversation_id}`: creates a fresh NDR in our own sandbox tenant (`POST /v1/sandbox/ndr`) and starts the conversation, so judges can try the chat at `/chat/{conversation_id}`. Capped per day. (planned)
+- `POST /api/demo/conversations` `{"reason_code", "language"}` → `{conversation_id}`: creates a fresh NDR in our own sandbox tenant (`TMS_API_KEY`, `POST /v1/sandbox/ndr`) and starts the conversation, so judges can try the chat at `/chat/{conversation_id}` (built). `reason_code` is one of the 5 TMS reason codes; `language` is en, hinglish, hi or ta. At most 200 demo conversations per day (India time): then 429 `DEMO_LIMIT`, before the sandbox is touched. 503 `DEMO_UNAVAILABLE` if `TMS_API_KEY` is not set. The sandbox gives every created NDR the same phone number, so demo conversations ignore earlier opt-outs (STOP still ends that chat and is written to the TMS).
 
 ## Errors
 
-Every error response is `{"error": {"code", "message"}}`, e.g. 401 `UNAUTHORIZED` (ops cookie missing or expired), 404 `NOT_FOUND` (unknown chat link), 409 `CONFLICT`, 422 `INVALID_INPUT`, 429 `DEMO_LIMIT`, 503 `TMS_UNAVAILABLE`.
+Every error response is `{"error": {"code", "message"}}`, e.g. 401 `UNAUTHORIZED` (ops cookie missing or expired), 404 `NOT_FOUND` (unknown chat link), 409 `CONFLICT`, 422 `INVALID_INPUT`, 429 `DEMO_LIMIT` or `TOO_MANY_MESSAGES` (a chat takes at most 60 customer messages), 502 `TMS_REJECTED`, 503 `TMS_UNAVAILABLE` or `DEMO_UNAVAILABLE`.
 
-- `GET /api/demo/info` → `{ops_passcode}` for the demo start page (planned). The passcode is shown publicly on purpose (user's decision: sandbox data, judges have nobody to ask); it lives only in `OPS_PASSWORD` on the server.
+- `GET /api/demo/info` → `{ops_passcode}` for the demo start page (built; `null` if `OPS_PASSWORD` is not set). The passcode is shown publicly on purpose (user's decision: sandbox data, judges have nobody to ask); it lives only in `OPS_PASSWORD` on the server.
 
 ## Privacy
 

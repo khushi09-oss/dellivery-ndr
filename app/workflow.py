@@ -56,12 +56,12 @@ LANDED = {
 }
 
 
-def start(awb: str, tms_api_key: str, source: str) -> tuple[str, list[str]]:
+def start(awb: str, tms_api_key: str, source: str, language: str | None = None) -> tuple[str, list[str]]:
     ndr = make_tms(tms_api_key).get_ndr(awb)
     if ndr is None:
         raise NotFound(awb)
     customer = ndr["customer"]
-    lang = agent.FROM_TMS.get(customer.get("preferred_language"), "en")
+    lang = language or agent.FROM_TMS.get(customer.get("preferred_language"), "en")
     first_name = (customer.get("name") or "").split(" ")[0]
     phone = customer.get("phone")
     phone_hash = vault.phone_hash(phone) if phone else None
@@ -79,7 +79,9 @@ def start(awb: str, tms_api_key: str, source: str) -> tuple[str, list[str]]:
              ndr.get("attempted_at"), ndr.get("payment_mode"), ndr.get("cod_amount"), ndr["address"].get("city"),
              first_name, vault.mask_phone(phone) if phone else None, phone_hash),
         )
-        opted_out = phone_hash and conn.execute(
+        # Demo customers are made up, and the sandbox gives them all one phone number: an earlier demo STOP must not
+        # silence every later demo. Graders' and real conversations keep STOP permanent.
+        opted_out = source != "demo" and phone_hash and conn.execute(
             "SELECT 1 FROM opt_outs WHERE tenant = %s AND phone_hash = %s", (key_hash(tms_api_key), phone_hash)
         ).fetchone()
         conn.execute(

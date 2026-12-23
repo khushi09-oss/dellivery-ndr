@@ -69,6 +69,11 @@ class TMS:
     def opt_out(self, awb, *, idempotency_key):
         return self._write(awb, "opt-out", {}, idempotency_key)
 
+    def create_sandbox_ndr(self, reason_code, language, customer_name, *, idempotency_key):
+        """Sandbox only: a fresh failed delivery, for the demo. Returns the NDR."""
+        body = {"reason_code": reason_code, "language": language, "customer_name": customer_name}
+        return self._request("POST", "/v1/sandbox/ndr", json=body, idempotency_key=idempotency_key)
+
     def _write(self, awb, action, body, idempotency_key):
         return self._request("POST", f"/v1/shipments/{awb}/{action}", json=body, idempotency_key=idempotency_key)
 

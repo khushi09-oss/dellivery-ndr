@@ -71,6 +71,8 @@ Never log tms_api_key.
 - Ops login has no rate limit: the passcode is shown on the public demo page on purpose, so guessing gains nothing. Rotate `OPS_PASSWORD` to end every session.
 - If the TMS opt-out write fails, the customer is still never messaged again, but nothing retries the write yet (the timeline shows HANDED_TO_OPS); retries come with the jobs step.
 - No dependency vulnerability scan yet (`pip-audit` is not installed).
+- The demo is public: anyone can create up to 200 sandbox conversations a day, and anyone with the (public) ops passcode can see chat links and type into demo chats. Sandbox data only. A chat takes at most 60 customer messages.
+- Demo conversations ignore earlier opt-outs, because the sandbox gives every created NDR the same phone number (probed 23 Dec 2026).
 - Reply rules are keyword lists. The 300 samples score 300/300 in `scripts/eval_samples.py` against the fake TMS, but the graders will use other wording; the model fallback is meant for what the rules miss.
 - If the TMS rejects an address for a reason other than the pincode, the customer is still asked to recheck the pincode.
 

@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import chat, db, ops, vault, workflow
+from app import chat, db, demo, ops, vault, workflow
 from app.tms import TMSRejected, TMSUnavailable
 
 # httpx2 logs every request URL at INFO; URLs carry AWBs and pincodes, which must not reach logs.
@@ -43,6 +43,16 @@ def not_found(_, exc):
 @app.exception_handler(ops.Conflict)
 def conflict(_, exc):
     return error(409, "CONFLICT", str(exc))
+
+
+@app.exception_handler(chat.Limit)
+def limit(_, exc):
+    return error(429, exc.code, str(exc))
+
+
+@app.exception_handler(demo.Unavailable)
+def demo_off(_, exc):
+    return error(503, "DEMO_UNAVAILABLE", str(exc))
 
 
 @app.exception_handler(TMSUnavailable)
@@ -104,6 +114,27 @@ def chat_send(conversation_id: str, body: CustomerMessage):
     return chat.send(conversation_id, body.text)
 
 
+# Demo for judges. The ops passcode is shown on the start page on purpose (sandbox data; judges have nobody to ask).
+
+ReasonCode = Literal["CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED", "ADDRESS_ISSUE", "COD_NOT_READY", "CUSTOMER_REFUSED"]
+Language = Literal["en", "hinglish", "hi", "ta"]
+
+
+class StartDemo(BaseModel):
+    reason_code: ReasonCode
+    language: Language
+
+
+@app.post("/api/demo/conversations")
+def demo_start(body: StartDemo):
+    return {"conversation_id": demo.start(body.reason_code, body.language)}
+
+
+@app.get("/api/demo/info")
+def demo_info():
+    return {"ops_passcode": os.environ.get("OPS_PASSWORD") or None}
+
+
 # Ops console. One shared passcode (OPS_PASSWORD); the session is a signed, HttpOnly cookie.
 # No login rate limit: the passcode is shown on the public demo page on purpose, so guessing gains nothing.
 
@@ -137,7 +168,7 @@ def ops_filters(
     state: States | None = None,
     reason_code: str | None = Query(None, max_length=64),
     brand: str | None = Query(None, max_length=100),
-    language: Literal["en", "hinglish", "hi", "ta"] | None = None,
+    language: Language | None = None,
     needs_attention: bool | None = None,
 ):
     return {"state": state, "reason_code": reason_code, "brand": brand, "language": language, "needs_attention": needs_attention}

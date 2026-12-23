@@ -4,6 +4,14 @@ from psycopg.rows import dict_row
 from app import agent, db, workflow
 from app.ops import Conflict
 
+MAX_CUSTOMER_MESSAGES = 60  # a real chat needs fewer than 10; this stops one chat being used to flood the TMS
+
+
+class Limit(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
 
 def view(conversation_id: str) -> dict:
     cid = workflow.parse_id(conversation_id)
@@ -33,10 +41,14 @@ def view(conversation_id: str) -> dict:
 def send(conversation_id: str, text: str) -> dict:
     cid = workflow.parse_id(conversation_id)
     with db.connect() as conn:
-        row = conn.execute("SELECT source FROM conversations WHERE id = %s", (cid,)).fetchone()
+        row = conn.execute(
+            "SELECT source, (SELECT count(*) FROM messages m WHERE m.conversation_id = c.id AND m.sender = 'customer')"
+            " FROM conversations c WHERE id = %s", (cid,)).fetchone()
     if row is None:
         raise workflow.NotFound(conversation_id)
     if row[0] == "eval":  # graders drive these through the test hooks; nobody else may type into them
         raise Conflict("Test conversations are view-only")
+    if row[1] >= MAX_CUSTOMER_MESSAGES:
+        raise Limit("TOO_MANY_MESSAGES", "This chat has had too many messages")
     workflow.handle(conversation_id, text)
     return view(conversation_id)
