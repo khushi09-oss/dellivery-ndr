@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, MOCK, type Detail, type Filters, type ListItem, type Metrics as MetricsData, type TimelineEvent } from "../api";
-import { ATTENTION, LANGS, REASONS, STATES, htmlLang, inr, onLink, timeOf, usePoll, whenOf } from "../lib";
+import { ATTENTION, LANGS, REASONS, STATES, htmlLang, inr, count, onLink, timeOf, usePoll, whenOf } from "../lib";
 
 type Tab = "conversations" | "metrics";
 
@@ -273,15 +273,15 @@ function Metrics({ filters, onAuthError }: { filters: Filters; onAuthError: (e: 
   return (
     <main className="metrics-page">
       <header><h1>Pilot so far</h1>{active > 0 && <span className="quiet">{active} filter{active > 1 ? "s" : ""} on</span>}</header>
-      <p><strong>{m.rescued} parcel{m.rescued === 1 ? "" : "s"} rescued</strong> out of {m.contacted} customer{m.contacted === 1 ? "" : "s"} reached: re-booked, address fixed or paid online instead of going back.</p>
+      <p><strong>{count(m.rescued)} parcel{m.rescued === 1 ? "" : "s"} rescued</strong> out of {count(m.contacted)} customer{m.contacted === 1 ? "" : "s"} reached: re-booked, address fixed or paid online instead of going back.</p>
       <table className="funnel">
         <caption className="visually-hidden">From customers contacted to parcels rescued</caption>
         <thead><tr><th scope="col">Step</th><th scope="col" className="num">Count</th><th scope="col" className="num">Share of contacted</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Contacted</th><td className="num">{m.contacted}</td><td className="num">{m.contacted ? "100%" : "–"}</td></tr>
-          <tr><th scope="row">Replied</th><td className="num">{m.replied}</td><td className="num">{pct(m.replied)}</td></tr>
-          <tr><th scope="row">Resolved<span className="note">Includes returns and opt-outs</span></th><td className="num">{m.resolved}</td><td className="num">{pct(m.resolved)}</td></tr>
-          <tr className="lead"><th scope="row">Rescued</th><td className="num">{m.rescued}</td><td className="num">{m.contacted ? `${Math.round(m.rescued_pct * 1000) / 10}%` : "–"}</td></tr>
+          <tr><th scope="row">Contacted</th><td className="num">{count(m.contacted)}</td><td className="num">{m.contacted ? "100%" : "–"}</td></tr>
+          <tr><th scope="row">Replied</th><td className="num">{count(m.replied)}</td><td className="num">{pct(m.replied)}</td></tr>
+          <tr><th scope="row">Resolved<span className="note">Includes returns and opt-outs</span></th><td className="num">{count(m.resolved)}</td><td className="num">{pct(m.resolved)}</td></tr>
+          <tr className="lead"><th scope="row">Rescued</th><td className="num">{count(m.rescued)}</td><td className="num">{m.contacted ? `${Math.round(m.rescued_pct * 1000) / 10}%` : "–"}</td></tr>
         </tbody>
       </table>
       <dl className="kv">

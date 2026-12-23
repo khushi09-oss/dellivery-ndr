@@ -43,6 +43,7 @@ export const timeOf = (iso: string) => hm.format(new Date(iso));
 export const whenOf = (iso: string) => dayKey.format(new Date(iso)) === dayKey.format(new Date()) ? timeOf(iso) : dm.format(new Date(iso));
 export const dateLabel = (ymd: string, lang: Lang) =>
   new Intl.DateTimeFormat(lang === "hi" ? "hi-IN" : lang === "ta" ? "ta-IN" : "en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${ymd}T00:00:00Z`));
+export const count = new Intl.NumberFormat("en-IN").format;
 export const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 /* ---------- names for codes (console, English) ---------- */
