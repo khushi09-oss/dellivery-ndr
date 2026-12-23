@@ -14,7 +14,8 @@ export default function Chat({ id }: { id: string }) {
   const [missing, setMissing] = useState(false);
   const [outbox, setOutbox] = useState<Outbox>(null);
   const [draft, setDraft] = useState("");
-  const [viewOnly, setViewOnly] = useState(false);
+  // why the server stopped taking messages from this page: a test chat (409) or the per-chat cap (429)
+  const [shut, setShut] = useState<"viewOnly" | "tooMany" | null>(null);
   const thread = useRef<HTMLOListElement>(null);
   const sending = outbox !== null && !outbox.failed;
 
@@ -34,7 +35,7 @@ export default function Chat({ id }: { id: string }) {
     try { setChat(await api.send(id, text)); setOutbox(null); }
     catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
-      if (status === 409) { setOutbox(null); setViewOnly(true); }
+      if (status === 409 || status === 429) { setOutbox(null); setShut(status === 409 ? "viewOnly" : "tooMany"); }
       else if (status === 404) { setOutbox(null); setMissing(true); }
       else {
         // offline or server trouble: keep the message unless the server already has it
@@ -73,8 +74,10 @@ export default function Chat({ id }: { id: string }) {
   );
   if (!chat) return <main className="chat"><p className="loading" role="status">…</p></main>;
 
-  const locked = chat.state === "opted_out" || chat.state === "closed" || viewOnly;
+  const locked = chat.state === "opted_out" || chat.state === "closed" || shut !== null;
   const pending = outbox && !stored(chat, outbox) ? outbox : null;
+  // a Yes on the read-back waits for the courier update: say so instead of showing typing dots
+  const saving = chat.state === "writing" || (sending && chat.state === "confirming" && outbox?.text === chat.quick_replies?.[0]?.value);
   const confirming = chat.state === "confirming" && chat.pending;
   const firstDesk = chat.messages.findIndex((m) => m.sender === "desk");
 
@@ -99,7 +102,7 @@ export default function Chat({ id }: { id: string }) {
         {pending && <li className="msg msg--customer msg--pending" aria-hidden="true">{pending.text}<time>{pending.failed ? w.notSent : "…"}</time></li>}
         {pending?.kind === "offline" && <li className="notice notice--bad">{w.offline}</li>}
         {pending?.kind === "server" && <li className="notice notice--bad">{w.serverBusy} <button className="linkish" onClick={() => send(pending.text, true)}>{w.retry}</button></li>}
-        {sending && chat.state !== "writing" && <li className="typing" aria-hidden="true"><span /><span /><span /></li>}
+        {sending && !saving && <li className="typing" aria-hidden="true"><span /><span /><span /></li>}
         {confirming && !sending && (
           <li className="confirm fade-in" aria-label={w.confirm}>
             <h2>{w.confirm}</h2>
@@ -113,7 +116,7 @@ export default function Chat({ id }: { id: string }) {
             )}
           </li>
         )}
-        {chat.state === "writing" && <li className="working">{w.working}<span className="bar" aria-hidden="true" /></li>}
+        {saving && <li className="working">{w.working}<span className="bar" aria-hidden="true" /></li>}
         {chat.state === "resolved" && (
           <li className="confirm confirm--done fade-in"><img src="/figures/calendar.svg" alt="" width="84" height="77" /><h2>{w.done}</h2></li>
         )}
@@ -126,7 +129,7 @@ export default function Chat({ id }: { id: string }) {
       </div>
 
       {locked ? (
-        <p className="locked">{viewOnly ? w.viewOnly : chat.state === "opted_out" ? w.stopped : w.closed}</p>
+        <p className="locked">{shut ? w[shut] : chat.state === "opted_out" ? w.stopped : w.closed}</p>
       ) : (
         <form className="composer" onSubmit={(e) => { e.preventDefault(); send(draft, true); }}>
           <label className="visually-hidden" htmlFor="msg">{w.placeholder}</label>

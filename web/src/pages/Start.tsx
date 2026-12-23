@@ -24,7 +24,10 @@ export default function Start() {
       navigate(`/chat/${encodeURIComponent(conversation_id)}`);
     } catch (err) {
       setBusy(false);
-      setError(err instanceof ApiError && err.status === 429 ? "Today’s demo limit is reached. The ops console still works." : "Couldn’t start a chat. Try again in a moment.");
+      const code = err instanceof ApiError ? err.code : "";
+      setError(code === "DEMO_LIMIT" ? "Today’s demo limit is reached. Try again tomorrow; the ops console still works."
+        : code === "DEMO_UNAVAILABLE" ? "The demo isn’t set up on this server right now. The ops console still works."
+        : "Couldn’t reach the courier’s test system. Try again in a moment.");
     }
   }
 
