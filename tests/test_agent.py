@@ -1,6 +1,7 @@
 """Rule-based understanding of customer replies, in English, Hinglish, Hindi and Tamil."""
 import pytest
 
+from app import agent
 from app.agent import detect_intent, detect_language, parse_address, parse_day_slot, yes_no
 
 
@@ -142,3 +143,48 @@ MONDAY = 0
 ])
 def test_weekdays_and_clock_times(text, want):
     assert parse_day_slot(text, today_weekday=MONDAY) == want
+
+
+# Quick replies: every button, in every language, must mean what it says when sent as the customer's text.
+
+LANGS = ["en", "hinglish", "hi", "ta"]
+
+
+def meaning(text):
+    """What the workflow will take a sent button to mean."""
+    intent = agent.detect_intent(text)
+    if intent:
+        return intent
+    day, slot = parse_day_slot(text)
+    if day is not None and slot:
+        return f"day {day} {slot}"
+    return agent.yes_no(text)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_confirming_buttons_are_yes_then_change(lang):
+    yes, change = agent.quick_replies("confirming", "CUSTOMER_NOT_REACHABLE", lang)
+    assert meaning(yes["value"]) == "yes" and meaning(change["value"]) == "no"
+    for q in (yes, change):  # must not read as a new day, slot or address, which would change the proposal instead
+        assert parse_day_slot(q["value"]) == (None, None) and not any(agent.parse_address(q["value"]).values())
+
+
+@pytest.mark.parametrize("lang", LANGS)
+@pytest.mark.parametrize("reason, want", [
+    ("CUSTOMER_NOT_REACHABLE", ["day 1 morning", "day 1 evening", "day 2 morning"]),
+    ("FUTURE_DELIVERY_REQUESTED", ["day 1 morning", "day 1 evening", "day 2 morning"]),
+    ("COD_NOT_READY", ["prepaid", "day 1 morning", "day 1 evening", "rto"]),
+    ("CUSTOMER_REFUSED", ["day 1 morning", "day 1 evening", "rto"]),
+])
+def test_first_buttons_mean_what_they_say(lang, reason, want):
+    for state in ("contacted", "collecting"):
+        replies = agent.quick_replies(state, reason, lang)
+        assert [meaning(q["value"]) for q in replies] == want
+        assert all(q["label"] == q["value"] for q in replies)
+
+
+def test_no_buttons_where_typing_is_needed_or_the_chat_is_over():
+    assert agent.quick_replies("contacted", "ADDRESS_ISSUE", "en") is None  # an address has to be typed
+    assert agent.quick_replies("collecting", "CUSTOMER_NOT_REACHABLE", "en", draft_type="address") is None
+    for state in ("writing", "resolved", "failed", "human", "closed", "opted_out"):
+        assert agent.quick_replies(state, "CUSTOMER_NOT_REACHABLE", "en") is None

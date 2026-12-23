@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import db, ops, vault, workflow
+from app import chat, db, ops, vault, workflow
 from app.tms import TMSRejected, TMSUnavailable
 
 # httpx2 logs every request URL at INFO; URLs carry AWBs and pincodes, which must not reach logs.
@@ -90,6 +90,18 @@ def eval_start(body: StartConversation):
 @app.post("/api/eval/conversations/{conversation_id}/messages", dependencies=[Depends(eval_enabled)])
 def eval_message(conversation_id: str, body: CustomerMessage):
     return {"messages": [{"text": t} for t in workflow.handle(conversation_id, body.text)]}
+
+
+# Customer chat. No login: the conversation id is a random UUID, so the link is the secret.
+
+@app.get("/api/chat/{conversation_id}")
+def chat_view(conversation_id: str):
+    return chat.view(conversation_id)
+
+
+@app.post("/api/chat/{conversation_id}/messages")
+def chat_send(conversation_id: str, body: CustomerMessage):
+    return chat.send(conversation_id, body.text)
 
 
 # Ops console. One shared passcode (OPS_PASSWORD); the session is a signed, HttpOnly cookie.

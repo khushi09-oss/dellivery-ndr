@@ -25,8 +25,10 @@ Conversation states: `contacted` (first message sent, waiting), `collecting` (so
 
 ## Customer chat (no login; the conversation id is a random UUID, so the link is the secret)
 
-- `GET /api/chat/{conversation_id}` → `{conversation_id, brand, language, state, messages: [Message without intent], quick_replies: [QuickReply] | null, pending: Pending}` (planned)
-- `POST /api/chat/{conversation_id}/messages` `{"text"}` → same shape as GET, after the agent has acted (planned)
+- `GET /api/chat/{conversation_id}` → `{conversation_id, brand, language, state, messages: [Message without intent], quick_replies: [QuickReply] | null, pending: Pending}` (built)
+- `POST /api/chat/{conversation_id}/messages` `{"text"}` (1–2000 characters) → same shape as GET, after the agent has acted, including any TMS write-back (built). 409 `CONFLICT` for test (eval) conversations: they can be viewed, not written to.
+- Quick replies: `confirming` → [yes, change]. `contacted`/`collecting` → day buttons (tomorrow morning, tomorrow evening, day after tomorrow morning); `COD_NOT_READY` → pay online, tomorrow morning, tomorrow evening, return it; `CUSTOMER_REFUSED` → tomorrow morning, tomorrow evening, return it. `null` for `ADDRESS_ISSUE`, while an address is being typed, and in every other state. A test sends every button in every language and checks it is understood as what it says.
+- In the chat, a `rto` pending is just `{"type": "rto"}`: the reason stays with ops.
 - Live updates: poll the GET every 3 s while the tab is visible. No SSE/WebSockets (serverless time limits).
 
 ## Ops console (passcode = `OPS_PASSWORD`)

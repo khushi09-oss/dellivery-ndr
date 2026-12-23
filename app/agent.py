@@ -433,3 +433,29 @@ REASON_QUESTION = {
 
 def reason_question(reason_code: str) -> str:
     return REASON_QUESTION.get(reason_code, "ask_day_slot")
+
+
+# Quick-reply buttons. Label and value are the same text, and each one must parse as what it says (tests/test_agent.py).
+BUTTONS = {
+    "yes": {"en": "Yes, confirm", "hinglish": "Haan, confirm", "hi": "हाँ, सही है", "ta": "ஆம், சரி"},
+    "change": {"en": "No, change it", "hinglish": "Nahi, badlo", "hi": "नहीं, बदलें", "ta": "இல்லை, மாற்று"},
+    "tmr_morning": {"en": "Tomorrow morning", "hinglish": "Kal subah", "hi": "कल सुबह", "ta": "நாளை காலை"},
+    "tmr_evening": {"en": "Tomorrow evening", "hinglish": "Kal shaam", "hi": "कल शाम", "ta": "நாளை மாலை"},
+    "day_after_morning": {"en": "Day after tomorrow, morning", "hinglish": "Parso subah", "hi": "परसों सुबह", "ta": "நாளை மறுநாள் காலை"},
+    "pay_online": {"en": "Pay online", "hinglish": "Online pay", "hi": "ऑनलाइन भुगतान", "ta": "ஆன்லைனில் செலுத்து"},
+    "return_it": {"en": "Return it", "hinglish": "Wapas bhej do", "hi": "वापस भेज दें", "ta": "திருப்பி அனுப்பு"},
+}
+FIRST_BUTTONS = {
+    "COD_NOT_READY": ["pay_online", "tmr_morning", "tmr_evening", "return_it"],
+    "CUSTOMER_REFUSED": ["tmr_morning", "tmr_evening", "return_it"],
+}
+
+
+def quick_replies(state: str, reason_code: str, lang: str, draft_type: str | None = None) -> list[dict] | None:
+    if state == "confirming":
+        keys = ["yes", "change"]  # the UI relies on this order
+    elif state in ("contacted", "collecting") and reason_code != "ADDRESS_ISSUE" and draft_type != "address":
+        keys = FIRST_BUTTONS.get(reason_code, ["tmr_morning", "tmr_evening", "day_after_morning"])
+    else:
+        return None
+    return [{"label": BUTTONS[k][lang], "value": BUTTONS[k][lang]} for k in keys]
