@@ -95,7 +95,15 @@ def test_detect_intent(text, want):
     ("Flat 12B, Rose Villa, MG Road, opposite City Mall, 560001",
      {"line1": "Flat 12B, Rose Villa, MG Road", "landmark": "City Mall", "pincode": "560001"}),
     ("my address is 22/7 Park Street, behind post office, Kolkata 700016",
-     {"line1": "22/7 Park Street", "landmark": "post office", "pincode": "700016"}),
+     {"line1": "22/7 Park Street", "landmark": "post office", "pincode": "700016", "city": "Kolkata"}),
+    ("12, Gandhi Street, Adyar, Chennai 600020, near the post office",
+     {"line1": "12, Gandhi Street, Adyar", "landmark": "the post office", "pincode": "600020", "city": "Chennai"}),
+    ("मकान 3, गली 2, मंदिर के पास, पटना - 800012",
+     {"line1": "मकान 3, गली 2", "landmark": "मंदिर", "pincode": "800012", "city": "पटना"}),
+    ("வீடு 7, Anna Salai, கோவில் அருகில், சென்னை 600002",
+     {"line1": "வீடு 7, Anna Salai", "landmark": "கோவில்", "pincode": "600002", "city": "சென்னை"}),
+    ("my pincode is 411021", {"line1": None, "landmark": None, "pincode": "411021"}),
+    ("haan sahi 411021", {"line1": None, "landmark": None, "pincode": "411021"}),
     ("H.No 45, Gali 3, Shiv mandir ke paas, pin: 110092",
      {"line1": "H.No 45, Gali 3", "landmark": "Shiv mandir", "pincode": "110092"}),
     ("पता गलत है। मकान 9, गली 4, हनुमान मंदिर के पास, पिनकोड 800012",
@@ -105,12 +113,13 @@ def test_detect_intent(text, want):
     ("Sorry, 411021 hai", {"line1": None, "landmark": None, "pincode": "411021"}),
     ("landmark is the big water tank", {"line1": None, "landmark": "the big water tank", "pincode": None}),
     ("near Hanuman temple", {"line1": None, "landmark": "Hanuman temple", "pincode": None}),
+    ("Flat 7 Rose Villa 560001", {"line1": "Flat 7 Rose Villa", "landmark": None, "pincode": "560001"}),
     ("Flat 7C, Neel Kamal Society, pincode 41102",
      {"line1": "Flat 7C, Neel Kamal Society", "landmark": None, "pincode": "41102"}),
     ("tomorrow evening", {"line1": None, "landmark": None, "pincode": None}),
 ])
 def test_parse_address(text, want):
-    assert parse_address(text) == want
+    assert parse_address(text) == {"city": None} | want
 
 
 @pytest.mark.parametrize("text, want", [
@@ -188,3 +197,16 @@ def test_no_buttons_where_typing_is_needed_or_the_chat_is_over():
     assert agent.quick_replies("collecting", "CUSTOMER_NOT_REACHABLE", "en", draft_type="address") is None
     for state in ("writing", "resolved", "failed", "human", "closed", "opted_out"):
         assert agent.quick_replies(state, "CUSTOMER_NOT_REACHABLE", "en") is None
+
+
+@pytest.mark.parametrize("text, current, want", [
+    ("12, Gandhi Street, Adyar, Chennai 600020, near the post office", "ta", "ta"),  # addresses are typed in Latin letters
+    ("Flat 4, 12 Main Road, near the bank", "en", "en"),  # "main" is also a Hinglish word
+    ("H.No 45, Gali 3, Shiv mandir ke paas", "hi", "hi"),
+    ("Please deliver it tomorrow evening", "ta", "en"),  # a real sentence in another language still switches
+    ("kal shaam bhej do bhai", "en", "hinglish"),
+    ("நாளை மாலை", "en", "ta"),  # a script change always switches, address or not
+    ("ok", "hi", "hi"),
+])
+def test_reply_language(text, current, want):
+    assert agent.reply_language(text, current) == want

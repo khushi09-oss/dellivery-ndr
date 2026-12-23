@@ -16,10 +16,11 @@ Checked in this order, in en/hinglish/hi/ta, before any model call:
 2. Abuse: close politely with `SUPPORT_CONTACT` (env, a neutral default; we never invent a contact). Not if the same message also gives a day, slot or pincode: then the answer is handled instead.
 3. Discount, refund or free delivery: no promise; offer a re-attempt or a return. No write.
 4. Return to brand (RTO) or switch to prepaid: proposed, then written after one yes. Saying it again counts as the yes.
-5. Address (house number, landmark, pincode; city comes from the shipment): a 5 or 7 digit pincode is refused; a 6 digit one is checked with /v1/pincodes before the proposal.
+5. Address (house number, landmark, pincode): a 5 or 7 digit pincode is refused; a 6 digit one is checked with /v1/pincodes before the proposal. The city is read when it is written just before the pincode ("Chennai 600020"), otherwise it is the shipment's city; the read-back always shows it, so the customer confirms exactly what is written.
 6. Day and slot, including weekday names and clock times ("6 pm", "10 baje").
 7. Otherwise: steer back to the delivery with the question for this failure reason.
 Every write still needs the customer's yes on a proposal shown with the exact details, except opt-out.
+The reply language follows the customer, except that an address-like message (pincode, landmark or house word) never switches a chat to English or Hinglish: addresses are typed in Latin letters whatever the customer speaks. A Hindi or Tamil script always switches.
 
 ## Tables
 Defined in `app/schema.sql` (applied with `python -m app.db`; every statement is re-runnable):
