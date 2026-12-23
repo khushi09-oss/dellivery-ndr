@@ -41,7 +41,8 @@ Conversation states: `contacted` (first message sent, waiting), `collecting` (so
   Hand back returns the conversation to the state it had before takeover (resolved/closed/opted_out stay as they are).
   `source` is `"eval"` (created by the graders' test hooks), `"demo"` or `"live"`. Eval conversations are `read_only: true`: visible, but takeover, hand back and desk messages return 409 `CONFLICT`, so nobody can interfere with an automated test in progress.
   A desk message takes over automatically if the desk had not taken over yet, so the agent never answers at the same time.
-- `GET /api/ops/metrics` (same filters as the list) → `{contacted, replied, resolved, rescued, rescued_pct, median_minutes_to_resolve, cost_inr_total, cost_per_rescue_inr}` (planned)
+- `GET /api/ops/metrics` (same filters as the list) → `{contacted, replied, resolved, rescued, rescued_pct, median_minutes_to_resolve, cost_inr_total, cost_per_rescue_inr}` (built)
+  Contacted = got our first message (a number that sent STOP earlier is never contacted). Replied = the customer wrote at least once. A write counts only once the TMS confirmed it (an unconfirmed write waiting for ops is not a rescue). `rescued_pct` is a fraction (0 to 1; 0 when nobody was contacted). `median_minutes_to_resolve`: first message to confirmed TMS write, whole minutes, over rescues and returns; `null` if none. `cost_inr_total` is 0 until the model fallback exists; `cost_per_rescue_inr` is `null` when nothing was rescued.
   **Rescued** (confirmed by the user) = resolved with a TMS write that keeps the parcel moving to the customer (re-attempt, address update or switch to prepaid). RTO and opt-out are resolved but not rescued. `rescued_pct = rescued / contacted`. Cost per rescue = model spend / rescued.
 - Poll list and metrics every 5 s while visible.
 

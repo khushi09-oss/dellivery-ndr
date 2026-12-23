@@ -133,15 +133,24 @@ def ops_login(body: Login):
     return r
 
 
-@app.get("/api/ops/conversations", dependencies=[Depends(ops_user)])
-def ops_list(
+def ops_filters(
     state: States | None = None,
     reason_code: str | None = Query(None, max_length=64),
     brand: str | None = Query(None, max_length=100),
     language: Literal["en", "hinglish", "hi", "ta"] | None = None,
     needs_attention: bool | None = None,
 ):
-    return {"items": ops.conversations(state, reason_code, brand, language, needs_attention)}
+    return {"state": state, "reason_code": reason_code, "brand": brand, "language": language, "needs_attention": needs_attention}
+
+
+@app.get("/api/ops/conversations", dependencies=[Depends(ops_user)])
+def ops_list(filters: dict = Depends(ops_filters)):
+    return {"items": ops.conversations(**filters)}
+
+
+@app.get("/api/ops/metrics", dependencies=[Depends(ops_user)])
+def ops_metrics(filters: dict = Depends(ops_filters)):
+    return ops.metrics(**filters)
 
 
 @app.get("/api/ops/conversations/{conversation_id}", dependencies=[Depends(ops_user)])

@@ -26,13 +26,13 @@ class FakeTMS:
         self.requests: list[httpx2.Request] = []
         self.unserviceable = {"999999"}
 
-    def add_ndr(self, reason="CUSTOMER_NOT_REACHABLE", language=None, name="Kavya Sharma", phone="random"):
+    def add_ndr(self, reason="CUSTOMER_NOT_REACHABLE", language=None, name="Kavya Sharma", phone="random", brand="Wakefit"):
         awb = "DLVT" + uuid.uuid4().hex[:8].upper()
         if phone == "random":  # each customer their own number, so one test's STOP never blocks another
             phone = "9" + str(uuid.uuid4().int)[:9]
         address = {"line1": "108, Civil Lines", "city": "Mumbai", "pincode": "400013"}
         self.ndrs[awb] = {
-            "ndr_id": "NDRT" + uuid.uuid4().hex[:8].upper(), "awb": awb, "brand": "Wakefit", "reason_code": reason,
+            "ndr_id": "NDRT" + uuid.uuid4().hex[:8].upper(), "awb": awb, "brand": brand, "reason_code": reason,
             "courier_remark": "Phone switched off, no answer at door", "attempt_no": 1,
             "attempted_at": "2026-12-21T04:30:00.000Z", "payment_mode": "COD", "cod_amount": 399,
             "customer": {"name": name, "phone": phone, "preferred_language": language},
