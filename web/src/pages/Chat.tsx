@@ -53,7 +53,7 @@ export default function Chat({ id }: { id: string }) {
   if (missing) return (
     <main className="chat gone" lang={htmlLang(L)}>
       <header className="chat-head"><div><h1>{w.help}</h1></div></header>
-      <div className="figure"><img src="/figures/rerouted.svg" alt="" width="180" /><h2>{w.missingTitle}</h2><p>{w.missingBody}</p></div>
+      <div className="figure"><img src="/figures/rerouted.svg" alt="" width="180" height="127" /><h2>{w.missingTitle}</h2><p>{w.missingBody}</p></div>
     </main>
   );
   if (!chat) return <main className="chat"><p className="loading" role="status">…</p></main>;
@@ -98,7 +98,7 @@ export default function Chat({ id }: { id: string }) {
         )}
         {chat.state === "writing" && <li className="working">{w.working}<span className="bar" aria-hidden="true" /></li>}
         {chat.state === "resolved" && (
-          <li className="confirm confirm--done fade-in"><img src="/figures/calendar.svg" alt="" width="84" /><h2>{w.done}</h2></li>
+          <li className="confirm confirm--done fade-in"><img src="/figures/calendar.svg" alt="" width="84" height="77" /><h2>{w.done}</h2></li>
         )}
       </ol>
 

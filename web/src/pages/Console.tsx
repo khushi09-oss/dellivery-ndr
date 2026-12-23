@@ -49,7 +49,7 @@ function Login({ onDone }: { onDone: () => void }) {
     <main className="start start--narrow">
       <header className="brand"><img src="/logo.svg" alt="" width="28" height="28" /><span>NDR Rescue</span><span className="quiet">for Dellivery</span></header>
       <form className="login-card" onSubmit={submit} aria-labelledby="login-title">
-        <img src="/figures/rack.svg" alt="" height="88" />
+        <img src="/figures/rack.svg" alt="" width="74" height="88" />
         <h1 id="login-title">Ops console</h1>
         <p className="muted">Enter the desk passcode. For the demo it is on the start page.</p>
         <label htmlFor="passcode">Passcode</label>
@@ -123,7 +123,7 @@ function Conversations({ filters, setFilters, onAuthError }: { filters: Filters;
               {items.map((i) => (
                 <li key={i.conversation_id}>
                   <button className="item" data-id={i.conversation_id} aria-current={i.conversation_id === openId ? "true" : undefined} onClick={() => open(i.conversation_id)}>
-                    <span className="name">{i.customer_first_name}{i.source === "eval" && <span className="tag">Automated test</span>}</span>
+                    <span className="name">{nameOf(i.customer_first_name)}{i.source === "eval" && <span className="tag">Automated test</span>}</span>
                     <span className="time">{whenOf(i.last_message_at)}</span>
                     <span className={`line${i.attention_reason && i.attention_reason !== "desk_active" ? " line--attn" : ""}`}>
                       {i.attention_reason ? ATTENTION[i.attention_reason] : `${STATES[i.state]} · ${i.brand}`}
@@ -137,12 +137,15 @@ function Conversations({ filters, setFilters, onAuthError }: { filters: Filters;
       <main className="pane" aria-label="Conversation">
         {openId ? <Conversation id={openId} onClose={() => open(null)} onAuthError={onAuthError} />
           : view === "needs" && items?.length === 0
-            ? <div className="figure fade-in"><img src="/figures/rack.svg" alt="" width="200" /><h2>All caught up</h2><p>{active ? "Nothing needs a person with these filters." : "The assistant is handling every chat. Anything that needs a person lands here."}</p></div>
+            ? <div className="figure fade-in"><img src="/figures/rack.svg" alt="" width="200" height="239" /><h2>All caught up</h2><p>{active ? "Nothing needs a person with these filters." : "The assistant is handling every chat. Anything that needs a person lands here."}</p></div>
             : <div className="figure"><p>Pick a conversation to read it.</p></div>}
       </main>
     </div>
   );
 }
+
+/** The server may not know a first name; never show a blank heading. */
+const nameOf = (n: string | null | undefined) => n?.trim() || "Customer";
 
 const EVENT_TEXT: Record<string, string> = {
   NDR_RECEIVED: "Delivery failed", FIRST_MESSAGE_SENT: "First message sent", PROPOSAL_MADE: "Proposed", CONFIRMED: "Customer confirmed",
@@ -191,7 +194,7 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
   if (missing) return <div className="figure"><p>This conversation no longer exists.</p><button className="btn" onClick={onClose}>Back to the list</button></div>;
   if (!d) return <p className="loading" role="status">Loading…</p>;
 
-  const s = d.shipment, mine = d.state === "human";
+  const s = d.shipment, mine = d.state === "human", who = nameOf(d.customer_first_name);
   // the server refuses take over and desk messages in these states (409)
   const locked = d.state === "writing" || d.state === "closed" || d.state === "opted_out";
   // messages and timeline events in one line of time; desk messages already show as bubbles
@@ -205,8 +208,8 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
       <header className="convo-head">
         <button className="linkish mobile-only" onClick={onClose} aria-label="Back to the list">←</button>
         <div>
-          <h2 ref={title} tabIndex={-1}>{d.customer_first_name}{d.read_only && <span className="tag">Automated test</span>}</h2>
-          <p>{s.brand} order, {inr(s.cod_amount)} {s.payment_mode === "COD" ? "cash on delivery" : s.payment_mode.toLowerCase()}. {REASONS[s.reason_code]}. Writes in {LANGS[d.language]}. <span className="measured">{d.phone_masked}</span> · <span className="measured">{s.awb}</span></p>
+          <h2 ref={title} tabIndex={-1}>{who}{d.read_only && <span className="tag">Automated test</span>}</h2>
+          <p>{s.brand} order, {inr(s.cod_amount)} {s.payment_mode === "COD" ? "cash on delivery" : s.payment_mode.toLowerCase()}. {REASONS[s.reason_code]}. Writes in {LANGS[d.language]}. <span className="measured" translate="no">{d.phone_masked}</span> · <span className="measured" translate="no">{s.awb}</span></p>
         </div>
         {!d.read_only && (() => {
           // one button that changes its job, so keyboard focus stays on it
@@ -217,15 +220,15 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
       </header>
 
       <div className="banners">
-      {d.attention_reason === "write_unknown" && <p className="banner"><strong>Courier save unclear.</strong> The update may not be booked. Take over and confirm with {d.customer_first_name}.</p>}
+      {d.attention_reason === "write_unknown" && <p className="banner"><strong>Courier save unclear.</strong> The update may not be booked. Take over and confirm with {who}.</p>}
       {d.attention_reason === "no_reply" && <p className="banner"><strong>No reply after the reminder.</strong> A message from a person often gets an answer.</p>}
-      {mine && <p className="banner"><strong>You are replying to {d.customer_first_name}.</strong> The assistant is paused until you hand back.</p>}
+      {mine && <p className="banner"><strong>You are replying to {who}.</strong> The assistant is paused until you hand back.</p>}
       {d.read_only && <p className="banner banner--quiet">The graders’ automated test is running here. You can watch, but not reply.</p>}
       </div>
 
       <ol className="thread ops-thread" ref={thread} aria-live="polite" aria-relevant="additions" aria-label="Messages and events">
-        {rows.map((r) => r.k === "e" ? (
-          <li key={`e${r.e.at}${r.e.type}`} className={`event${eventTone(r.e.type) ? ` event--${eventTone(r.e.type)}` : ""}`}>
+        {rows.map((r, n) => r.k === "e" ? (
+          <li key={`e${n}${r.e.type}`} className={`event${eventTone(r.e.type) ? ` event--${eventTone(r.e.type)}` : ""}`}>
             <time dateTime={r.e.at}>{timeOf(r.e.at)}</time><span>{eventLine(r.e)}</span>
           </li>
         ) : (
@@ -242,14 +245,14 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
         {d.state === "writing" && !mine && <p className="quiet">Saving to the courier. You can take over once it finishes.</p>}
         {!d.read_only && !locked && (
           <form onSubmit={async (e) => { e.preventDefault(); if (!busy && text.trim() && await act(() => api.deskSend(id, text.trim()))) setText(""); }}>
-            <label className="visually-hidden" htmlFor="desk-msg">Reply to {d.customer_first_name}</label>
+            <label className="visually-hidden" htmlFor="desk-msg">Reply to {who}</label>
             <input id="desk-msg" className="input" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)}
-              placeholder={mine ? `Reply to ${d.customer_first_name}` : `Reply to ${d.customer_first_name} (pauses the assistant)`} autoComplete="off" />
+              placeholder={mine ? `Reply to ${who}` : `Reply to ${who} (pauses the assistant)`} autoComplete="off" />
             <button className="btn" aria-disabled={busy || !text.trim() || undefined}>Send</button>
           </form>
         )}
-        {d.state === "closed" && <p className="quiet">This chat was closed. Nobody can write to {d.customer_first_name} about this order.</p>}
-        {d.state === "opted_out" && <p className="quiet">{d.customer_first_name} stopped messages. Nobody can write to them about this order.</p>}
+        {d.state === "closed" && <p className="quiet">This chat was closed. Nobody can write to {who} about this order.</p>}
+        {d.state === "opted_out" && <p className="quiet">{who} stopped messages. Nobody can write to them about this order.</p>}
         {error && <p className="field-error" role="alert">{error}</p>}
       </div>
     </div>
@@ -263,7 +266,7 @@ function Metrics({ filters, onAuthError }: { filters: Filters; onAuthError: (e: 
   const [failed, setFailed] = useState(false);
   usePoll(async () => { try { setM(await api.metrics(filters)); setFailed(false); } catch (e) { setFailed(true); onAuthError(e); } }, 5000, [JSON.stringify(filters)]);
   if (!m) return failed
-    ? <div className="figure"><img src="/figures/rack.svg" alt="" width="160" /><h2>Metrics aren’t available yet</h2><p>The numbers will show here as soon as the server provides them. Conversations work as usual.</p></div>
+    ? <div className="figure"><img src="/figures/rack.svg" alt="" width="160" height="192" /><h2>Metrics aren’t available yet</h2><p>The numbers will show here as soon as the server provides them. Conversations work as usual.</p></div>
     : <p className="loading" role="status">Loading…</p>;
   const pct = (n: number) => (m.contacted ? `${Math.round((n / m.contacted) * 1000) / 10}%` : "–");
   const active = Object.values(filters).filter(Boolean).length;

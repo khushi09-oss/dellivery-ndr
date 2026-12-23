@@ -11,6 +11,8 @@ import Console from "./pages/Console";
 // ?theme=dark switches the palette; light is the default.
 const theme = new URLSearchParams(location.search).get("theme");
 if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;
+// the browser bar matches the page paper
+if (theme === "dark") document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--color-paper").trim() || "#16181c");
 
 function App() {
   const path = usePath().split("?")[0];

@@ -57,18 +57,18 @@ export default function Start() {
         <section aria-labelledby="ops-title">
           <h2 id="ops-title">Ops console</h2>
           <p className="muted">Watch every chat live, take over, and see what was rescued.</p>
-          {passcode && <div className="passcode"><span className="muted">Passcode</span><span className="measured">{passcode}</span></div>}
+          {passcode && <div className="passcode"><span className="muted">Passcode</span><span className="measured" translate="no">{passcode}</span></div>}
           <div><a className="btn btn--lg" href="/console" onClick={onLink}>Open ops console</a></div>
           {MOCK && <p className="quiet">Sample data: this build runs without the backend.</p>}
-          <img className="ops-figure" src="/figures/rack.svg" alt="" width="200" />
+          <img className="ops-figure" src="/figures/rack.svg" alt="" width="200" height="239" />
         </section>
       </div>
       <section className="how" aria-labelledby="how-title">
         <h2 id="how-title">How it works</h2>
         <ol>
-          <li><img src="/figures/rerouted.svg" alt="" height="96" /><h3>A delivery fails</h3><p>The courier marks it, and the customer gets a message in their language.</p></li>
-          <li><img src="/figures/calendar.svg" alt="" height="96" /><h3>They pick a fix in chat</h3><p>Come again, change the address, or pay online. One tap, then a read-back to confirm.</p></li>
-          <li><img src="/figures/rack.svg" alt="" height="96" /><h3>The desk sees only what needs a person</h3><p>The courier is updated for them. Anything unclear lands with your team.</p></li>
+          <li><img src="/figures/rerouted.svg" alt="" width="136" height="96" loading="lazy" /><h3>A delivery fails</h3><p>The courier marks it, and the customer gets a message in their language.</p></li>
+          <li><img src="/figures/calendar.svg" alt="" width="105" height="96" loading="lazy" /><h3>They pick a fix in chat</h3><p>Come again, change the address, or pay online. One tap, then a read-back to confirm.</p></li>
+          <li><img src="/figures/rack.svg" alt="" width="80" height="96" loading="lazy" /><h3>The desk sees only what needs a person</h3><p>The courier is updated for them. Anything unclear lands with your team.</p></li>
         </ol>
       </section>
     </main>

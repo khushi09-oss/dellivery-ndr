@@ -226,3 +226,13 @@ legend { margin-bottom: var(--space-xs); font-weight: 500; }
 .start-card section { display: flex; flex-direction: column; }
 .ops-figure { margin-top: auto; align-self: center; padding-top: var(--space-lg); }
 @media (max-width: 48rem) { .ops-figure { display: none; } }
+
+/* web interface guidelines review */
+button, a, label, input, select { touch-action: manipulation; }
+/* the real list holds up to 200 rows: skip painting the ones off screen */
+.list > li { content-visibility: auto; contain-intrinsic-size: auto 72px; }
+/* worst-case data: long names, codes and links wrap instead of widening the pane */
+.convo > * { min-width: 0; }
+.convo-head h2, .convo-head p, .banner { overflow-wrap: anywhere; }
+.event { min-width: 0; }
+.event span { min-width: 0; overflow-wrap: anywhere; }
