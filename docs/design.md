@@ -3,34 +3,58 @@
 Stack: FastAPI, Postgres, React. One deployable app.
 
 ## Modules
-tms/ (only code that calls the TMS), workflow/ (state machine), agent/ (language, extraction, replies), api/ (chat, ops, eval), jobs/ (poll, remind), web/.
+Python code lives in the `app/` package (a top-level `api/` folder means something else on Vercel): app/tms/ (only code that calls the TMS), workflow/ (state machine), agent/ (language, extraction, replies), api/ (chat, ops, eval), jobs/ (poll, remind). Frontend in web/.
 
 ## States
-new -> contacted -> collecting -> confirming -> writing -> resolved
-Side states: human, closed, opted_out, failed.
+contacted -> collecting -> confirming -> writing -> resolved
+Side states: human, closed, opted_out, failed (write outcome unknown, ops must check).
+Implemented in `app/workflow.py`. The API contract for the UI is in docs/api.md.
+
+## Understanding replies (rules, in `app/agent.py`)
+Checked in this order, in en/hinglish/hi/ta, before any model call:
+1. STOP (a bare "stop", or phrases like "stop messaging", "message mat bhejo"): opt out at once, one acknowledgement, never message that phone again. Works in every state except an already closed or human-handled chat.
+2. Abuse: close politely with `SUPPORT_CONTACT` (env, a neutral default; we never invent a contact). Not if the same message also gives a day, slot or pincode: then the answer is handled instead.
+3. Discount, refund or free delivery: no promise; offer a re-attempt or a return. No write.
+4. Return to brand (RTO) or switch to prepaid: proposed, then written after one yes. Saying it again counts as the yes.
+5. Address (house number, landmark, pincode; city comes from the shipment): a 5 or 7 digit pincode is refused; a 6 digit one is checked with /v1/pincodes before the proposal.
+6. Day and slot, including weekday names and clock times ("6 pm", "10 baje").
+7. Otherwise: steer back to the delivery with the question for this failure reason.
+Every write still needs the customer's yes on a proposal shown with the exact details, except opt-out.
 
 ## Tables
-shipments(awb, ndr_id, reason, state, language, tenant)
-messages(conversation_id, sender, text, at)
-actions(id, awb, type, payload, status, attempts)
-events(awb, type, detail, at)
-opt_outs(phone_hash, at)
-jobs(type, awb, run_at, done_at)
+Defined in `app/schema.sql` (applied with `python -m app.db`; every statement is re-runnable):
+shipments (NDR snapshot: no full phone or street address; `phone_masked` and a keyed `phone_hash`), conversations (state, language, draft, pending proposal, encrypted TMS key), messages (with an English `intent` for ops), actions (every TMS write; id = Idempotency-Key; status pending/done/rejected/unknown), events (timeline), tms_calls (rate limit), conversations also record `source` (eval/demo/live; eval is view-only for the desk) and `state_before_desk` (restored on hand back), opt_outs (keyed phone hash per TMS tenant; the tenant is the SHA-256 of its API key, so one grader's STOP never silences a customer in another grader's sandbox).
+Still to add when their features land: jobs (reminders, retries), model usage (cost per rescue).
 
 ## Write-back
 1. On confirmation, insert an actions row. Its id is the Idempotency-Key.
 2. Send. Retry 5xx and timeouts with the same key and body.
-3. If still unclear, GET the shipment and check its timeline.
+3. If still unclear, GET the shipment and check that the write shows: `next_attempt`, `address` pincode and line1, `payment_mode` not COD, `status` RTO_CONFIRMED, or `opted_out`.
 4. If still unclear, mark failed, tell the customer it is being checked, alert ops.
-A changed choice is a new row. Lock per conversation.
+A changed choice is a new row. Lock per conversation (`SELECT ... FOR UPDATE` on the conversation row while deciding; the action row commits before the first send, so a crash resumes with the same key; the `writing` state makes a parallel message resume the same action rather than start another). Each reply has a 240 s deadline across all its TMS calls (Vercel Hobby allows 300 s).
 
 ## TMS
-30 req/min per key: one limiter per key. Honour Retry-After.
+30 req/min per key: one limiter per key, counted in Postgres (`tms_calls`) so every Vercel instance shares it. Honour Retry-After.
 Poll all pages; webhook is a bonus signal because it drops events. Dedupe on ndr_id.
 Check /v1/pincodes before writing an address.
 
+Client: `app/tms/` is the only code that calls the TMS. Retries 5xx, timeouts and dropped connections up to 5 attempts with jittered backoff; waits Retry-After on 429; never retries other 4xx; a single call waits at most 90 s in total, then raises `TMSUnavailable` (for a write: outcome unknown, reconcile).
+
+Observed in the sandbox (probed 21 Dec 2026):
+- Reads also fail with `500 {"error":{"code":"INTERNAL","message":"Upstream timeout"}}`; retry them too.
+- Writes return the shipment (`status`, `next_attempt`, `address`, `payment_mode`, `payment_link`, `opted_out`).
+- Same Idempotency-Key twice: one booking; the second call returns the first result. A different body with the same key is ignored, so a changed choice needs a new key (new `actions` row).
+- `GET /v1/shipments/{awb}` timeline events look like `{"at","event":"REATTEMPT_SCHEDULED","detail":"2026-12-22 evening: <note>"}`; use them to reconcile a lost write.
+- Validation errors are 422 with codes, e.g. `BAD_DATE` ("date must be between <today> and <today+3>"), `BAD_SLOT`.
+- Pincode check: `{"pincode","valid","serviceable"}`; e.g. 41102 invalid, 999999 valid but not serviceable.
+- No rate-limit headers on successful responses.
+
+## Dates
+Computed in IST by `app/slots.py`: today to +3 days, no Sunday. Assumed slot start times 09:00 / 12:00 / 16:00 IST; today's slot can be booked only before it starts (change if Dellivery says otherwise).
+
 ## Privacy
-No phone or address goes to a third-party model or into logs.
+TMS API keys from the eval hook are stored encrypted (Fernet, key derived from `APP_SECRET`). Rotating `APP_SECRET` makes stored keys unreadable, so rotate only between conversations. Phone numbers are kept as a keyed hash plus a masked form. httpx2 request logging is off (URLs contain AWBs and pincodes).
+No phone or address goes to a third-party model or into logs. A new address the customer types is kept in their message, in the pending proposal and in the action row (retries must resend the same body); timeline events record only its pincode.
 Detect STOP and address replies locally, before any model call. Mask names and numbers.
 Model output is a proposed intent; code validates it.
 
@@ -41,5 +65,14 @@ POST /api/eval/conversations/{id}/messages {"text"}
   -> {"messages":[{"text"}]}, only after any write-back finishes
 Never log tms_api_key.
 
+## Known risks (accepted for the pilot)
+- The eval hooks are unauthenticated by contract and not rate limited (limiting them could break grading); inputs are size- and format-checked.
+- Customer messages (which may include addresses) have no retention limit yet.
+- Ops login has no rate limit: the passcode is shown on the public demo page on purpose, so guessing gains nothing. Rotate `OPS_PASSWORD` to end every session.
+- If the TMS opt-out write fails, the customer is still never messaged again, but nothing retries the write yet (the timeline shows HANDED_TO_OPS); retries come with the jobs step.
+- No dependency vulnerability scan yet (`pip-audit` is not installed).
+- Reply rules are keyword lists. The 300 samples score 300/300 in `scripts/eval_samples.py` against the fake TMS, but the graders will use other wording; the model fallback is meant for what the rules miss.
+- If the TMS rejects an address for a reason other than the pincode, the customer is still asked to recheck the pincode.
+
 ## Open questions
-Does the sandbox dedupe as documented? Which model, at what cost? How is address language handled without a model?
+Does the sandbox dedupe as documented? Which model, at what cost? Address text is read by rules; landmarks and house numbers in unusual forms may be missed.

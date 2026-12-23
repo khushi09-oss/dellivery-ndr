@@ -1,0 +1,21 @@
+[project]
+name = "dellivery-ndr"
+version = "0.1.0"
+description = "AI agent that rescues failed cash-on-delivery shipments over web chat"
+requires-python = ">=3.12"
+dependencies = [
+    "cryptography>=51.0.1",
+    "fastapi>=0.168.4",
+    "httpx2>=2.18.1",
+    "psycopg[binary]>=3.3.10",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "uvicorn>=0.58.0",
+]

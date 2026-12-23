@@ -3,3 +3,8 @@
 
 # Private working material (reference prototype, notes)
 .private/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/

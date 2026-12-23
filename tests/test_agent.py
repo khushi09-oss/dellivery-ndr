@@ -1,0 +1,144 @@
+"""Rule-based understanding of customer replies, in English, Hinglish, Hindi and Tamil."""
+import pytest
+
+from app.agent import detect_intent, detect_language, parse_address, parse_day_slot, yes_no
+
+
+@pytest.mark.parametrize("text, want", [
+    ("Main bahar tha, parso subah aa jaana", (2, "morning")),
+    ("tomorrow evening please", (1, "evening")),
+    ("day after tomorrow, afternoon", (2, "afternoon")),
+    ("Kal shaam ko bhej do", (1, "evening")),
+    ("कल शाम को आइए", (1, "evening")),
+    ("परसों सुबह ठीक है", (2, "morning")),
+    ("நாளை மாலை வாருங்கள்.", (1, "evening")),
+    ("நாளை மறுநாள் காலை", (2, "morning")),
+    ("aaj dopahar", (0, "afternoon")),
+    ("kal", (1, None)),
+    ("shaam ko", (None, "evening")),
+    ("I live in Kalyan Nagar", (None, None)),  # "kal" only as a whole word
+    ("Aaj mausam kaisa hai?", (0, None)),
+])
+def test_parse_day_and_slot(text, want):
+    assert parse_day_slot(text) == want
+
+
+@pytest.mark.parametrize("text, want", [
+    ("Yes, correct", "yes"),
+    ("Haan sahi hai", "yes"),
+    ("हाँ, सही है", "yes"),
+    ("ஆம், சரி", "yes"),
+    ("ok", "yes"),
+    ("no", "no"),
+    ("nahi, sahi nahi hai", "no"),
+    ("नहीं", "no"),
+    ("இல்லை", "no"),
+    ("what is this?", None),
+])
+def test_yes_no(text, want):
+    assert yes_no(text) == want
+
+
+@pytest.mark.parametrize("text, want", [
+    ("நாளை மாலை வாருங்கள்.", "ta"),
+    ("कल शाम को आइए", "hi"),
+    ("Main bahar tha, parso subah aa jaana", "hinglish"),
+    ("I was not at home, please come tomorrow evening", "en"),
+    ("ok", None),            # too short to tell: keep the current language
+    ("Yes, correct", None),
+])
+def test_detect_language(text, want):
+    assert detect_language(text) == want
+
+
+@pytest.mark.parametrize("text, want", [
+    ("STOP", "opt_out"),
+    ("stop.", "opt_out"),
+    ("Please stop messaging me", "opt_out"),
+    ("unsubscribe", "opt_out"),
+    ("ab aur bhejna band karo", "opt_out"),
+    ("मैसेज मत भेजो", "opt_out"),
+    ("செய்தி அனுப்ப வேண்டாம்", "opt_out"),
+    ("stop wasting my time, you idiots", "abuse"),
+    ("You guys are stupid", "abuse"),
+    ("worst service ever", "abuse"),
+    ("Pagal ho kya", "abuse"),
+    ("तुम लोग बेकार हो", "abuse"),
+    ("நீங்கள் பயனற்றவர்கள்", "abuse"),
+    ("can I get a discount?", "discount"),
+    ("refund chahiye pehle", "discount"),
+    ("deliver it for free", "discount"),
+    ("छूट मिलेगी क्या", "discount"),
+    ("தள்ளுபடி வேண்டும்", "discount"),
+    ("I never ordered this", "rto"),
+    ("Mujhe nahi chahiye", "rto"),
+    ("please send it back", "rto"),
+    ("cancel the order", "rto"),
+    ("मैंने ऑर्डर नहीं किया", "rto"),
+    ("நான் ஆர்டர் செய்யவில்லை", "rto"),
+    ("can I pay by UPI?", "prepaid"),
+    ("online payment karunga", "prepaid"),
+    ("ऑनलाइन भुगतान करूँगा", "prepaid"),
+    ("ஆன்லைனில் செலுத்துகிறேன்", "prepaid"),
+    ("I'm free tomorrow evening", None),
+    ("Haan sahi hai", None),
+    ("kal shaam", None),
+])
+def test_detect_intent(text, want):
+    assert detect_intent(text) == want
+
+
+@pytest.mark.parametrize("text, want", [
+    ("Wrong address. Correct one is Flat 7C, Neel Kamal Society, Ward 9, near Axis Bank ATM, pincode 560038",
+     {"line1": "Flat 7C, Neel Kamal Society, Ward 9", "landmark": "Axis Bank ATM", "pincode": "560038"}),
+    ("Flat 12B, Rose Villa, MG Road, opposite City Mall, 560001",
+     {"line1": "Flat 12B, Rose Villa, MG Road", "landmark": "City Mall", "pincode": "560001"}),
+    ("my address is 22/7 Park Street, behind post office, Kolkata 700016",
+     {"line1": "22/7 Park Street", "landmark": "post office", "pincode": "700016"}),
+    ("H.No 45, Gali 3, Shiv mandir ke paas, pin: 110092",
+     {"line1": "H.No 45, Gali 3", "landmark": "Shiv mandir", "pincode": "110092"}),
+    ("पता गलत है। मकान 9, गली 4, हनुमान मंदिर के पास, पिनकोड 800012",
+     {"line1": "मकान 9, गली 4", "landmark": "हनुमान मंदिर", "pincode": "800012"}),
+    ("முகவரி தவறு. 5, Gandhi Street, bus stand அருகில், பின்கோடு 600020",
+     {"line1": "5, Gandhi Street", "landmark": "bus stand", "pincode": "600020"}),
+    ("Sorry, 411021 hai", {"line1": None, "landmark": None, "pincode": "411021"}),
+    ("landmark is the big water tank", {"line1": None, "landmark": "the big water tank", "pincode": None}),
+    ("near Hanuman temple", {"line1": None, "landmark": "Hanuman temple", "pincode": None}),
+    ("Flat 7C, Neel Kamal Society, pincode 41102",
+     {"line1": "Flat 7C, Neel Kamal Society", "landmark": None, "pincode": "41102"}),
+    ("tomorrow evening", {"line1": None, "landmark": None, "pincode": None}),
+])
+def test_parse_address(text, want):
+    assert parse_address(text) == want
+
+
+@pytest.mark.parametrize("text, want", [
+    ("sure", "yes"), ("yup, go ahead", "yes"), ("👍", "yes"), ("ji haan bilkul", "yes"),
+    ("हाँ जी", "yes"), ("ஆமாம்", "yes"),
+])
+def test_more_ways_to_say_yes(text, want):
+    assert yes_no(text) == want
+
+
+MONDAY = 0
+
+
+@pytest.mark.parametrize("text, want", [
+    ("can you come thursday evening", (3, "evening")),
+    ("Wednesday morning", (2, "morning")),
+    ("guruvar ko shaam", (3, "evening")),
+    ("गुरुवार शाम", (3, "evening")),
+    ("வியாழன் மாலை", (3, "evening")),
+    ("come on monday", (7, None)),            # today's weekday means next week, which is out of range
+    ("tomorrow after 6 pm", (1, "evening")),
+    ("kal 10 baje", (1, "morning")),
+    ("कल दोपहर 2 बजे", (1, "afternoon")),
+    ("tomorrow at 2:30pm", (1, "afternoon")),
+    ("tomorrow 12 pm", (1, "afternoon")),   # noon starts the afternoon slot
+    ("kal 12 baje", (1, "afternoon")),
+    ("tomorrow 11 am", (1, "morning")),
+    ("tomorrow 11 pm", (1, None)),            # outside delivery hours: ask for a slot
+    ("Flat 302, pincode 560038", (None, None)),  # numbers in an address are not times
+])
+def test_weekdays_and_clock_times(text, want):
+    assert parse_day_slot(text, today_weekday=MONDAY) == want
