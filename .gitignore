@@ -1,5 +1,7 @@
-# Local secrets
+# Local secrets (.env.production holds the live database address)
 .env
+.env.*
+!.env.example
 
 # Private working material (reference prototype, notes)
 .private/

@@ -66,6 +66,11 @@ POST /api/eval/conversations/{id}/messages {"text"}
   -> {"messages":[{"text"}]}, only after any write-back finishes
 Never log tms_api_key.
 
+## Deploy (Vercel + Neon, free tiers)
+One Vercel project from this repo. `vercel.json` builds `web/` (`npm ci && npm run build`); FastAPI (`app/main.py`) serves `web/dist` with `app.frontend(..., fallback="index.html")`, which Vercel puts on its CDN. Page links like `/chat/<id>` get `index.html`; unknown `/api/*` paths stay JSON 404s. Function region `sin1`, next to the Neon database (Singapore); `maxDuration` 300 s (Hobby maximum).
+Database: Neon's pooled address; psycopg prepared statements are off (`prepare_threshold=None`), because the pooler shares server connections. Tables are created by running `python -m app.db` once with the Neon address; schema changes only add, so a rollback to an older deploy loses no data.
+Settings on Vercel: `DATABASE_URL`, `TMS_BASE_URL`, `TMS_API_KEY`, `APP_SECRET` (new, not the local one), `OPS_PASSWORD`, `ENABLE_EVAL_API=true` (the graders call the test hooks on the live link), `SUPPORT_CONTACT`.
+
 ## Known risks (accepted for the pilot)
 - The eval hooks are unauthenticated by contract and not rate limited (limiting them could break grading); inputs are size- and format-checked.
 - Customer messages (which may include addresses) have no retention limit yet.
@@ -75,6 +80,7 @@ Never log tms_api_key.
 - The demo is public: anyone can create up to 200 sandbox conversations a day, and anyone with the (public) ops passcode can see chat links and type into demo chats. Sandbox data only. A chat takes at most 60 customer messages.
 - Demo conversations ignore earlier opt-outs, because the sandbox gives every created NDR the same phone number (probed 23 Dec 2026).
 - Reply rules are keyword lists. The 300 samples score 300/300 in `scripts/eval_samples.py` against the fake TMS, but the graders will use other wording; the model fallback is meant for what the rules miss.
+- Any `/api/*` path without a route answers 404, including a wrong method on a real path (not 405).
 - If the TMS rejects an address for a reason other than the pincode, the customer is still asked to recheck the pincode.
 
 ## Open questions

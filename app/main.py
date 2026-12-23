@@ -2,6 +2,7 @@ import hmac
 import logging
 import os
 import time
+from pathlib import Path
 from typing import Literal
 
 import psycopg
@@ -202,3 +203,14 @@ def ops_handback(conversation_id: str):
 @app.post("/api/ops/conversations/{conversation_id}/messages", dependencies=[Depends(ops_user)])
 def ops_message(conversation_id: str, body: CustomerMessage):
     return ops.desk(conversation_id, "message", body.text)
+
+
+@app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
+def api_not_found(rest: str):
+    # Without this, an unknown /api address opened like a page would get the website instead of a JSON 404.
+    raise HTTPException(404, "Not Found")
+
+
+# The built website (web/dist). Deep links like /chat/<id> get index.html; /api/* routes always win.
+# On Vercel these files are served from the CDN. check_dir=False: tests and the API run without a build.
+app.frontend("/", directory=Path(__file__).parent.parent / "web" / "dist", fallback="index.html", check_dir=False)
