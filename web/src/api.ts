@@ -11,7 +11,7 @@ export type Pending =
   | { type: "reattempt"; date: string; slot: "morning" | "afternoon" | "evening" }
   | { type: "address"; line1: string; landmark: string; city: string; pincode: string }
   | { type: "prepaid" }
-  | { type: "rto"; reason: string }
+  | { type: "rto"; reason?: string } // the chat gets no reason; ops may
   | null;
 export interface QuickReply { label: string; value: string }
 

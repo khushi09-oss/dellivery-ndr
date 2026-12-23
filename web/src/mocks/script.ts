@@ -42,7 +42,7 @@ const LINES: Record<string, Record<Lang, string>> = {
   badPin: { en: "We don’t deliver to pincode {pin}. Please send the correct pincode.", hinglish: "Pincode {pin} par delivery nahi hoti. Sahi pincode bhejein.", hi: "पिनकोड {pin} पर डिलीवरी नहीं होती। सही पिनकोड भेजें।", ta: "{pin} பின்கோடுக்கு டெலிவரி இல்லை. சரியான பின்கோடை அனுப்புங்கள்." },
   stopped: { en: "Done. You won’t get any more messages from us about this order.", hinglish: "Theek hai. Is order ke baare mein ab koi message nahi aayega.", hi: "ठीक है। इस ऑर्डर के बारे में अब कोई संदेश नहीं आएगा।", ta: "சரி. இந்த ஆர்டர் பற்றி இனி செய்திகள் வராது." },
   yes: { en: "Yes, confirm", hinglish: "Haan, confirm", hi: "हाँ, सही है", ta: "ஆம், சரி" },
-  change: { en: "Change", hinglish: "Badlo", hi: "बदलें", ta: "மாற்று" },
+  change: { en: "No, change it", hinglish: "Nahi, badlo", hi: "नहीं, बदलें", ta: "இல்லை, மாற்று" },
   morning: { en: "Morning", hinglish: "Subah", hi: "सुबह", ta: "காலை" },
   afternoon: { en: "Afternoon", hinglish: "Dopahar", hi: "दोपहर", ta: "மதியம்" },
   evening: { en: "Evening", hinglish: "Shaam", hi: "शाम", ta: "மாலை" },
@@ -51,9 +51,8 @@ const LINES: Record<string, Record<Lang, string>> = {
   dayAfter: { en: "Day after", hinglish: "Parso", hi: "परसों", ta: "நாளை மறுநாள்" },
   tmrMorning: { en: "Tomorrow morning", hinglish: "Kal subah", hi: "कल सुबह", ta: "நாளை காலை" },
   tmrEvening: { en: "Tomorrow evening", hinglish: "Kal shaam", hi: "कल शाम", ta: "நாளை மாலை" },
-  dayAfterMorning: { en: "Day after, morning", hinglish: "Parso subah", hi: "परसों सुबह", ta: "நாளை மறுநாள் காலை" },
+  dayAfterMorning: { en: "Day after tomorrow, morning", hinglish: "Parso subah", hi: "परसों सुबह", ta: "நாளை மறுநாள் காலை" },
   payOnline: { en: "Pay online", hinglish: "Online pay", hi: "ऑनलाइन भुगतान", ta: "ஆன்லைனில் செலுத்து" },
-  newDay: { en: "Pick a new day", hinglish: "Naya din chunein", hi: "नया दिन चुनें", ta: "புதிய நாள்" },
   returnIt: { en: "Return it", hinglish: "Wapas bhej do", hi: "वापस भेज दें", ta: "திருப்பி அனுப்பு" },
   doneReattempt: { en: "Done. We’ll come on {date}, {slot}. Please keep {cod} cash ready.", hinglish: "Ho gaya. {date}, {slot} aayenge. {cod} cash ready rakhiyega.", hi: "हो गया। {date}, {slot} आएँगे। {cod} नकद तैयार रखें।", ta: "முடிந்தது. {date}, {slot} வருவோம். {cod} பணம் தயாராக வைத்திருங்கள்." },
   doneAddress: { en: "Done. The courier has your new address and will try again.", hinglish: "Ho gaya. Courier ke paas naya address hai, woh dobara aayega.", hi: "हो गया। कूरियर के पास नया पता है, वह फिर से आएगा।", ta: "முடிந்தது. கூரியருக்கு புதிய முகவரி கிடைத்தது, மீண்டும் வருவார்." },
@@ -68,7 +67,7 @@ const q = (L: Lang, key: string): QuickReply => ({ label: T(L, key), value: T(L,
 export const yesNo = (L: Lang) => [q(L, "yes"), q(L, "change")];
 export function chips(L: Lang, reason: ReasonCode): QuickReply[] | null {
   if (reason === "ADDRESS_ISSUE") return null;
-  if (reason === "COD_NOT_READY") return [q(L, "payOnline"), q(L, "newDay"), q(L, "returnIt")];
+  if (reason === "COD_NOT_READY") return [q(L, "payOnline"), q(L, "tmrMorning"), q(L, "tmrEvening"), q(L, "returnIt")];
   const days = [q(L, "tmrMorning"), q(L, "tmrEvening"), q(L, "dayAfterMorning")];
   return reason === "CUSTOMER_REFUSED" ? [...days.slice(0, 2), q(L, "returnIt")] : days;
 }
