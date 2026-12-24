@@ -16,7 +16,7 @@ QuickReply {label, value}   both in the chat's language and equal, so the custom
 ```
 
 Conversation states: `contacted` (first message sent, waiting), `collecting` (some details known), `confirming` (Pending shown, waiting for yes/no), `writing` (TMS update in progress), `resolved`, `failed` (TMS outcome unknown, ops must check), `human` (desk has taken over), `closed` (refusal or abuse, politely ended), `opted_out` (STOP).
-`attention_reason`: `"no_reply"` (reminder sent, still no reply; state stays `contacted`/`collecting`), `"write_unknown"` (state `failed`), `"desk_active"` (state `human`) or `null`. `needs_attention` = `attention_reason` is not null.
+`attention_reason`: `"no_reply"` (the one reminder went out 2+ hours ago and the customer has not written since; state stays `contacted`/`collecting`/`confirming`; built), `"write_unknown"` (state `failed`), `"desk_active"` (state `human`) or `null`. `needs_attention` = `attention_reason` is not null.
 
 ## Test hooks (exact contract from the brief; enabled only when `ENABLE_EVAL_API=true`, otherwise 404)
 
@@ -68,3 +68,8 @@ Every error response is `{"error": {"code", "message"}}`, e.g. 401 `UNAUTHORIZED
 ## Deployment
 
 The frontend builds from `web/` with `npm run build` into `web/dist`. `vercel.json` (backend-owned) sends `/api/*` to FastAPI and every other path to `web/dist/index.html` (SPA fallback for `/`, `/chat/*`, `/console`).
+
+## Jobs (built)
+- `POST /api/jobs/run` with `Authorization: Bearer <JOB_SECRET>` → `{reminded, opt_outs_retried, started}`, or `{skipped}` if a run is still going. 401 if the header is wrong or `JOB_SECRET` is not set. Called every 5 minutes by `.github/workflows/jobs.yml`; safe to call again at any time.
+- Reminder: one per chat, when the agent spoke last and 2 hours passed (states contacted, collecting, confirming; all sources). Timeline event `REMINDER_SENT`.
+- New chats: NDRs in the TMS feed whose failed attempt is under 24 hours old and that have no chat yet, as `source: "live"`.

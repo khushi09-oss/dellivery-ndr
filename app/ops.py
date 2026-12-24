@@ -4,7 +4,11 @@ from psycopg.rows import dict_row
 from app import db
 from app.workflow import NotFound, _event, _message, parse_id
 
-ATTENTION = "CASE c.state WHEN 'failed' THEN 'write_unknown' WHEN 'human' THEN 'desk_active' END"
+ATTENTION = """CASE WHEN c.state = 'failed' THEN 'write_unknown' WHEN c.state = 'human' THEN 'desk_active'
+    WHEN c.state IN ('contacted', 'collecting', 'confirming') AND c.reminded_at < now() - interval '2 hours'
+        AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.sender = 'customer'
+                        AND m.at > c.reminded_at)
+    THEN 'no_reply' END"""  # no_reply: one reminder, then 2 more silent hours (docs/PRD.md)
 LAST_MESSAGE = "(SELECT max(m.at) FROM messages m WHERE m.conversation_id = c.id)"
 FILTERS = f"""(%(state)s::text IS NULL OR c.state = %(state)s)
     AND (%(reason)s::text IS NULL OR s.reason_code = %(reason)s)

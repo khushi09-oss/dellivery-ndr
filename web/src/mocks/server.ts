@@ -130,7 +130,7 @@ const listView = (c: Conv): ListItem => ({
 });
 
 function setAttention(c: Conv) {
-  c.attention_reason = c.state === "human" ? "desk_active" : c.state === "failed" ? "write_unknown" : c.attention_reason === "no_reply" && (c.state === "contacted" || c.state === "collecting") ? "no_reply" : null;
+  c.attention_reason = c.state === "human" ? "desk_active" : c.state === "failed" ? "write_unknown" : c.attention_reason === "no_reply" && (c.state === "contacted" || c.state === "collecting" || c.state === "confirming") ? "no_reply" : null;
   c.needs_attention = c.attention_reason !== null;
 }
 

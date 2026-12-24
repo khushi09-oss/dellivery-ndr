@@ -6,13 +6,13 @@ from pathlib import Path
 from typing import Literal
 
 import psycopg
-from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Response
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import chat, db, demo, ops, vault, workflow
+from app import chat, db, demo, jobs, ops, vault, workflow
 from app.tms import TMSRejected, TMSUnavailable
 
 # httpx2 logs every request URL at INFO; URLs carry AWBs and pincodes, which must not reach logs.
@@ -203,6 +203,15 @@ def ops_handback(conversation_id: str):
 @app.post("/api/ops/conversations/{conversation_id}/messages", dependencies=[Depends(ops_user)])
 def ops_message(conversation_id: str, body: CustomerMessage):
     return ops.desk(conversation_id, "message", body.text)
+
+
+@app.post("/api/jobs/run")
+def run_jobs(authorization: str = Header("")):
+    # Called every 5 minutes by .github/workflows/jobs.yml with the JOB_SECRET it shares with this app.
+    secret = os.environ.get("JOB_SECRET", "")
+    if not secret or not hmac.compare_digest(authorization.encode(), f"Bearer {secret}".encode()):
+        raise HTTPException(401, "Unauthorized")
+    return jobs.run() or {"skipped": "another run is still going"}
 
 
 @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)

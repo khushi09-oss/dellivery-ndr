@@ -1,4 +1,4 @@
-"""Client for the Dellivery TMS: retries, rate limit, pagination and idempotent writes."""
+"""Client for the Dellivery TMS: retries, rate limit and idempotent writes."""
 import random
 import time
 
@@ -34,12 +34,9 @@ class TMS:
 
     # Reads
 
-    def iter_ndrs(self, status: str = "open"):
-        page = 1
-        while page:
-            body = self._request("GET", "/v1/ndr", params={"status": status, "page": page, "per_page": PER_PAGE})
-            yield from body["data"]
-            page = body["next_page"]
+    def ndr_page(self, page: int, status: str = "open") -> dict:
+        """One page of the feed. The TMS lists oldest first, so new NDRs are on the last page (probed 24 Dec 2026)."""
+        return self._request("GET", "/v1/ndr", params={"status": status, "page": page, "per_page": PER_PAGE})
 
     def get_ndr(self, awb: str) -> dict | None:
         data = self._request("GET", "/v1/ndr", params={"awb": awb})["data"]

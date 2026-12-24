@@ -1,0 +1,23 @@
+# Every 5 minutes: start chats for new NDRs, send the one reminder, retry unconfirmed opt-outs (app/jobs.py).
+# GitHub may start scheduled runs late, and runs schedules only from the default branch.
+name: jobs
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: jobs
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Call the job
+        env:
+          JOB_SECRET: ${{ secrets.JOB_SECRET }}
+        run: >
+          curl --fail-with-body --silent --show-error --max-time 300 --retry 2 --retry-delay 10
+          -X POST -H "Authorization: Bearer $JOB_SECRET"
+          https://dellivery-ndr.vercel.app/api/jobs/run

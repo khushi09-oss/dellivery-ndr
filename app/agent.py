@@ -204,6 +204,12 @@ TEXTS = {
         "hi": "कूरियर ने वह समय स्वीकार नहीं किया। कोई और दिन या समय बताइए।",
         "ta": "கூரியர் அந்த நேரத்தை ஏற்கவில்லை. வேறு நாள் அல்லது நேரம் சொல்லுங்கள்.",
     },
+    "reminder": {  # the one reminder after 2 quiet hours (app/jobs.py); no promises, STOP always works
+        "en": "Hi again from Dellivery about your {brand} order. Reply here whenever you can and we will help you with it. Reply STOP to stop these messages.",
+        "hinglish": "Dellivery se phir se, aapke {brand} order ke baare mein. Jab time mile yahan reply karein, hum madad karenge. Messages band karne ke liye STOP likhein.",
+        "hi": "Dellivery की ओर से फिर से, आपके {brand} ऑर्डर के बारे में। समय मिलने पर यहाँ जवाब दें, हम आपकी मदद करेंगे। संदेश बंद करने के लिए STOP लिखें।",
+        "ta": "உங்கள் {brand} ஆர்டர் பற்றி Dellivery மீண்டும் தொடர்பு கொள்கிறது. நேரம் கிடைக்கும்போது இங்கே பதில் அனுப்புங்கள், நாங்கள் உதவுவோம். செய்திகளை நிறுத்த STOP என அனுப்புங்கள்.",
+    },
     "checking": {
         "en": "We are confirming this with the courier and will update you shortly. Our team has been alerted.",
         "hinglish": "Hum courier se confirm kar rahe hain aur jaldi batayenge. Hamari team ko bata diya gaya hai.",

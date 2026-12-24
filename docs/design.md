@@ -25,7 +25,7 @@ The reply language follows the customer, except that an address-like message (pi
 ## Tables
 Defined in `app/schema.sql` (applied with `python -m app.db`; every statement is re-runnable):
 shipments (NDR snapshot: no full phone or street address; `phone_masked` and a keyed `phone_hash`), conversations (state, language, draft, pending proposal, encrypted TMS key), messages (with an English `intent` for ops), actions (every TMS write; id = Idempotency-Key; status pending/done/rejected/unknown), events (timeline), tms_calls (rate limit), conversations also record `source` (eval/demo/live; eval is view-only for the desk) and `state_before_desk` (restored on hand back), opt_outs (keyed phone hash per TMS tenant; the tenant is the SHA-256 of its API key, so one grader's STOP never silences a customer in another grader's sandbox).
-Still to add when their features land: jobs (reminders, retries), model usage (cost per rescue).
+`conversations.reminded_at`: when the one reminder went out. Still to add: model usage (cost per rescue).
 
 ## Write-back
 1. On confirmation, insert an actions row. Its id is the Idempotency-Key.
@@ -36,7 +36,7 @@ A changed choice is a new row. Lock per conversation (`SELECT ... FOR UPDATE` on
 
 ## TMS
 30 req/min per key: one limiter per key, counted in Postgres (`tms_calls`) so every Vercel instance shares it. Honour Retry-After.
-Poll all pages; webhook is a bonus signal because it drops events. Dedupe on ndr_id.
+Poll; the webhook drops events, so it is not used. The feed lists oldest first (probed 24 Dec 2026), so the job reads page 1 for the total, then from the last page back, stopping at a page with nothing new (2-3 calls a run). Dedupe on ndr_id. One run at a time (Postgres advisory lock).
 Check /v1/pincodes before writing an address.
 
 Client: `app/tms/` is the only code that calls the TMS. Retries 5xx, timeouts and dropped connections up to 5 attempts with jittered backoff; waits Retry-After on 429; never retries other 4xx; a single call waits at most 90 s in total, then raises `TMSUnavailable` (for a write: outcome unknown, reconcile).
@@ -75,7 +75,10 @@ Settings on Vercel (stored as sensitive, not readable back): `TMS_BASE_URL`, `TM
 - The eval hooks are unauthenticated by contract and not rate limited (limiting them could break grading); inputs are size- and format-checked.
 - Customer messages (which may include addresses) have no retention limit yet.
 - Ops login has no rate limit: the passcode is shown on the public demo page on purpose, so guessing gains nothing. Rotate `OPS_PASSWORD` to end every session.
-- If the TMS opt-out write fails, the customer is still never messaged again, but nothing retries the write yet (the timeline shows HANDED_TO_OPS); retries come with the jobs step.
+- If the TMS opt-out write fails, the customer is still never messaged again; the job resends it every 5 minutes with the same key (20 a run) until the TMS answers.
+- The timer is GitHub Actions (free, every 5 minutes). GitHub may start runs late, which eats into the 30-minute first-contact target; GitHub also pauses schedules after 60 days without repo activity.
+- Failed deliveries older than 24 hours are never contacted by the job (the sandbox backlog from 16-20 Dec is left alone).
+- Reminders go out at any hour. "No reply" is worked out when the console asks, so there is no HANDED_TO_OPS event for it.
 - No dependency vulnerability scan yet (`pip-audit` is not installed).
 - The demo is public: anyone can create up to 200 sandbox conversations a day, and anyone with the (public) ops passcode can see chat links and type into demo chats. Sandbox data only. A chat takes at most 60 customer messages.
 - Demo conversations ignore earlier opt-outs, because the sandbox gives every created NDR the same phone number (probed 23 Dec 2026).

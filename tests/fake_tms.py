@@ -27,7 +27,8 @@ class FakeTMS:
         self.requests: list[httpx2.Request] = []
         self.unserviceable = {"999999"}
 
-    def add_ndr(self, reason="CUSTOMER_NOT_REACHABLE", language=None, name="Kavya Sharma", phone="random", brand="Wakefit"):
+    def add_ndr(self, reason="CUSTOMER_NOT_REACHABLE", language=None, name="Kavya Sharma", phone="random", brand="Wakefit",
+                attempted_at="2026-12-21T04:30:00.000Z"):
         awb = "DLVT" + uuid.uuid4().hex[:8].upper()
         if phone == "random":  # each customer their own number, so one test's STOP never blocks another
             phone = "9" + str(uuid.uuid4().int)[:9]
@@ -35,7 +36,7 @@ class FakeTMS:
         self.ndrs[awb] = {
             "ndr_id": "NDRT" + uuid.uuid4().hex[:8].upper(), "awb": awb, "brand": brand, "reason_code": reason,
             "courier_remark": "Phone switched off, no answer at door", "attempt_no": 1,
-            "attempted_at": "2026-12-21T04:30:00.000Z", "payment_mode": "COD", "cod_amount": 399,
+            "attempted_at": attempted_at, "payment_mode": "COD", "cod_amount": 399,
             "customer": {"name": name, "phone": phone, "preferred_language": language},
             "address": address, "items": [{"sku": "SKU8413", "name": "Kurta", "qty": 1}],
         }
@@ -58,9 +59,16 @@ class FakeTMS:
                 self.fail_reads -= 1
                 return _error(500, "INTERNAL", "Upstream timeout")
             if path == "/v1/ndr":
-                awb = request.url.params.get("awb")
-                data = [self.ndrs[awb]] if awb in self.ndrs else []
-                return httpx2.Response(200, json={"data": data, "page": 1, "per_page": 50, "total": len(data), "next_page": None})
+                params = request.url.params
+                if "awb" in params:
+                    data = [self.ndrs[params["awb"]]] if params["awb"] in self.ndrs else []
+                    return httpx2.Response(200, json={"data": data, "page": 1, "per_page": 50, "total": len(data), "next_page": None})
+                # Like the real feed (probed 24 Dec 2026): oldest NDR first, so new ones land on the last page.
+                everything, page, per = list(self.ndrs.values()), int(params["page"]), int(params["per_page"])
+                data = everything[(page - 1) * per: page * per]
+                more = page * per < len(everything)
+                return httpx2.Response(200, json={"data": data, "page": page, "per_page": per, "total": len(everything),
+                                                  "next_page": page + 1 if more else None})
             if path.startswith("/v1/pincodes/"):
                 pin = path.rsplit("/", 1)[1]
                 valid = len(pin) == 6 and pin.isdigit()
