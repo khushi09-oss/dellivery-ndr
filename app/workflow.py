@@ -60,6 +60,11 @@ def start(awb: str, tms_api_key: str, source: str, language: str | None = None) 
     ndr = make_tms(tms_api_key).get_ndr(awb)
     if ndr is None:
         raise NotFound(awb)
+    return open_conversation(ndr, tms_api_key, source, language)
+
+
+def open_conversation(ndr: dict, tms_api_key: str, source: str, language: str | None = None) -> tuple[str, list[str]]:
+    """Save the failed delivery and send the first message (none if the number said STOP before)."""
     customer = ndr["customer"]
     lang = language or agent.FROM_TMS.get(customer.get("preferred_language"), "en")
     first_name = (customer.get("name") or "").split(" ")[0]

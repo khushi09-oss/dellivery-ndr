@@ -109,12 +109,11 @@ def test_each_write_posts_documented_body_with_key(call, path, body):
     assert req.headers["Idempotency-Key"] == "k"
 
 
-def test_iter_ndrs_reads_every_page_until_next_page_is_null():
-    page = lambda items, nxt: httpx2.Response(200, json={"data": items, "page": 1, "per_page": 50, "total": 3, "next_page": nxt})
-    tms, fake, _ = make(page([{"ndr_id": "N1"}, {"ndr_id": "N2"}], 2), error(500, "INTERNAL"), page([{"ndr_id": "N3"}], None))
-    assert [n["ndr_id"] for n in tms.iter_ndrs()] == ["N1", "N2", "N3"]
-    assert [r.url.params["page"] for r in fake.requests] == ["1", "2", "2"]
-    assert all(r.url.params["per_page"] == "50" and r.url.params["status"] == "open" for r in fake.requests)
+def test_ndr_page_asks_for_open_ndrs_50_at_a_time_and_retries_errors():
+    body = {"data": [{"ndr_id": "N3"}], "page": 2, "per_page": 50, "total": 51, "next_page": None}
+    tms, fake, _ = make(error(500, "INTERNAL"), httpx2.Response(200, json=body))
+    assert tms.ndr_page(2) == body
+    assert [dict(r.url.params) for r in fake.requests] == [{"status": "open", "page": "2", "per_page": "50"}] * 2
 
 
 def test_get_ndr_returns_none_for_unknown_awb():

@@ -85,3 +85,5 @@ CREATE TABLE IF NOT EXISTS opt_outs (
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'live' CHECK (source IN ('eval', 'demo', 'live'));
 -- The state to return to when the desk hands a conversation back to the agent.
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS state_before_desk text;
+-- When the one reminder went out (app/jobs.py). Still silent 2 hours later = the desk's ("no_reply").
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS reminded_at timestamptz;
