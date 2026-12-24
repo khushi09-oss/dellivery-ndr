@@ -68,8 +68,8 @@ Never log tms_api_key.
 
 ## Deploy (Vercel + Neon, free tiers)
 One Vercel project from this repo. `vercel.json` builds `web/` (`npm ci && npm run build`); FastAPI (`app/main.py`) serves `web/dist` with `app.frontend(..., fallback="index.html")`, which Vercel puts on its CDN. Page links like `/chat/<id>` get `index.html`; unknown `/api/*` paths stay JSON 404s. Function region `sin1`, next to the Neon database (Singapore); `maxDuration` 300 s (Hobby maximum).
-Database: Neon's pooled address; psycopg prepared statements are off (`prepare_threshold=None`), because the pooler shares server connections. Tables are created by running `python -m app.db` once with the Neon address; schema changes only add, so a rollback to an older deploy loses no data.
-Settings on Vercel: `DATABASE_URL`, `TMS_BASE_URL`, `TMS_API_KEY`, `APP_SECRET` (new, not the local one), `OPS_PASSWORD`, `ENABLE_EVAL_API=true` (the graders call the test hooks on the live link), `SUPPORT_CONTACT`.
+Database: Neon (free, `sin1`), created through the Vercel Marketplace, which sets `DATABASE_URL` (pooled) on the project; psycopg prepared statements are off (`prepare_threshold=None`), because the pooler shares server connections. Tables are created by running `python -m app.db` once with the Neon address; schema changes only add, so a rollback to an older deploy loses no data.
+Settings on Vercel (stored as sensitive, not readable back): `TMS_BASE_URL`, `TMS_API_KEY`, `APP_SECRET` (new, not the local one), `OPS_PASSWORD`, `ENABLE_EVAL_API=true` (the graders call the test hooks on the live link), `SUPPORT_CONTACT`.
 
 ## Known risks (accepted for the pilot)
 - The eval hooks are unauthenticated by contract and not rate limited (limiting them could break grading); inputs are size- and format-checked.

@@ -10,3 +10,6 @@
 .venv/
 __pycache__/
 .pytest_cache/
+
+# Vercel project link (made by `vercel link`)
+.vercel
