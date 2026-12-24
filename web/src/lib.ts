@@ -43,6 +43,7 @@ export const timeOf = (iso: string) => hm.format(new Date(iso));
 export const whenOf = (iso: string) => dayKey.format(new Date(iso)) === dayKey.format(new Date()) ? timeOf(iso) : dm.format(new Date(iso));
 export const dateLabel = (ymd: string, lang: Lang) =>
   new Intl.DateTimeFormat(lang === "hi" ? "hi-IN" : lang === "ta" ? "ta-IN" : "en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${ymd}T00:00:00Z`));
+export const count = new Intl.NumberFormat("en-IN").format;
 export const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 /* ---------- names for codes (console, English) ---------- */
@@ -66,7 +67,7 @@ export const ATTENTION: Record<Exclude<AttentionReason, null>, string> = {
 type Words = {
   title: string; help: string; placeholder: string; send: string; confirm: string; working: string; done: string;
   desk: string; deskJoined: string; stopped: string; closed: string; offline: string; notSent: string;
-  goneTitle: string; goneBody: string; missingTitle: string; missingBody: string; retry: string;
+  goneTitle: string; goneBody: string; missingTitle: string; missingBody: string; retry: string; serverBusy: string; viewOnly: string; tooMany: string;
   returnLine: string; fields: Record<string, string>; slots: Record<string, string>;
 };
 export const WORDS: Record<Lang, Words> = {
@@ -75,7 +76,7 @@ export const WORDS: Record<Lang, Words> = {
     done: "Done", desk: "Dellivery desk", deskJoined: "A Dellivery desk agent has joined", stopped: "You’ve stopped messages for this order.",
     closed: "This chat has ended.", offline: "No connection. We’ll send it when you’re back online.", notSent: "Not sent yet",
     goneTitle: "This chat has closed", goneBody: "Your delivery is already sorted. If something is still wrong, reply to the courier’s SMS and we’ll open a new chat.",
-    missingTitle: "We couldn’t find this chat", missingBody: "Open the link from your latest message again. It ends with your order number.", retry: "Try again",
+    missingTitle: "We couldn’t find this chat", missingBody: "Open the link from your latest message again. It ends with your order number.", retry: "Try again", serverBusy: "Couldn’t send that just now. Please try again in a minute.", viewOnly: "This is a test chat. You can read it, but not reply.", tooMany: "This chat has reached its message limit.",
     returnLine: "Return to seller",
     fields: { date: "Day", slot: "Time", address: "Address", landmark: "Landmark", pincode: "Pincode", payment: "Payment", amount: "Amount", rto: "Next" },
     slots: { morning: "Morning", afternoon: "Afternoon", evening: "Evening" },
@@ -85,7 +86,7 @@ export const WORDS: Record<Lang, Words> = {
     done: "Ho gaya", desk: "Dellivery desk", deskJoined: "Dellivery desk se koi jud gaya hai", stopped: "Is order ke messages band ho gaye hain.",
     closed: "Yeh chat khatam ho gayi hai.", offline: "Connection nahi hai. Wapas aate hi bhej denge.", notSent: "Abhi nahi gaya",
     goneTitle: "Yeh chat band ho gayi hai", goneBody: "Aapki delivery sort ho chuki hai. Kuch aur dikkat ho toh courier ke SMS ka reply karein.",
-    missingTitle: "Yeh chat nahi mili", missingBody: "Apne latest message wala link dobara kholiye.", retry: "Phir se try karein",
+    missingTitle: "Yeh chat nahi mili", missingBody: "Apne latest message wala link dobara kholiye.", retry: "Phir se try karein", serverBusy: "Abhi bhej nahi paaye. Ek minute baad phir try karein.", viewOnly: "Yeh test chat hai. Aap padh sakte hain, reply nahi kar sakte.", tooMany: "Is chat mein messages ki limit poori ho gayi hai.",
     returnLine: "Seller ko wapas",
     fields: { date: "Din", slot: "Samay", address: "Address", landmark: "Landmark", pincode: "Pincode", payment: "Payment", amount: "Amount", rto: "Aage" },
     slots: { morning: "Subah", afternoon: "Dopahar", evening: "Shaam" },
@@ -95,7 +96,7 @@ export const WORDS: Record<Lang, Words> = {
     done: "हो गया", desk: "Dellivery डेस्क", deskJoined: "Dellivery डेस्क से कोई जुड़ गया है", stopped: "इस ऑर्डर के संदेश बंद हो गए हैं।",
     closed: "यह चैट समाप्त हो गई है।", offline: "कनेक्शन नहीं है। वापस आते ही भेज देंगे।", notSent: "अभी नहीं गया",
     goneTitle: "यह चैट बंद हो गई है", goneBody: "आपकी डिलीवरी तय हो चुकी है। कोई और दिक्कत हो तो कूरियर के SMS का जवाब दें।",
-    missingTitle: "यह चैट नहीं मिली", missingBody: "अपने नए संदेश वाला लिंक फिर से खोलें।", retry: "फिर से कोशिश करें",
+    missingTitle: "यह चैट नहीं मिली", missingBody: "अपने नए संदेश वाला लिंक फिर से खोलें।", retry: "फिर से कोशिश करें", serverBusy: "अभी भेज नहीं पाए। एक मिनट बाद फिर कोशिश करें।", viewOnly: "यह एक टेस्ट चैट है। आप इसे पढ़ सकते हैं, जवाब नहीं दे सकते।", tooMany: "इस चैट में संदेशों की सीमा पूरी हो गई है।",
     returnLine: "विक्रेता को वापस",
     fields: { date: "दिन", slot: "समय", address: "पता", landmark: "लैंडमार्क", pincode: "पिनकोड", payment: "भुगतान", amount: "राशि", rto: "आगे" },
     slots: { morning: "सुबह", afternoon: "दोपहर", evening: "शाम" },
@@ -105,7 +106,7 @@ export const WORDS: Record<Lang, Words> = {
     done: "முடிந்தது", desk: "Dellivery உதவி மையம்", deskJoined: "Dellivery உதவி மையத்திலிருந்து ஒருவர் இணைந்துள்ளார்", stopped: "இந்த ஆர்டருக்கான செய்திகள் நிறுத்தப்பட்டன.",
     closed: "இந்த உரையாடல் முடிந்தது.", offline: "இணைப்பு இல்லை. இணைப்பு வந்ததும் அனுப்புவோம்.", notSent: "இன்னும் அனுப்பவில்லை",
     goneTitle: "இந்த உரையாடல் முடிந்தது", goneBody: "உங்கள் டெலிவரி ஏற்கனவே சரிசெய்யப்பட்டது. வேறு பிரச்சினை இருந்தால் கூரியரின் SMS-க்கு பதில் அனுப்புங்கள்.",
-    missingTitle: "இந்த உரையாடல் கிடைக்கவில்லை", missingBody: "உங்கள் சமீபத்திய செய்தியில் உள்ள இணைப்பை மீண்டும் திறக்கவும்.", retry: "மீண்டும் முயற்சி",
+    missingTitle: "இந்த உரையாடல் கிடைக்கவில்லை", missingBody: "உங்கள் சமீபத்திய செய்தியில் உள்ள இணைப்பை மீண்டும் திறக்கவும்.", retry: "மீண்டும் முயற்சி", serverBusy: "இப்போது அனுப்ப முடியவில்லை. ஒரு நிமிடம் கழித்து மீண்டும் முயற்சிக்கவும்.", viewOnly: "இது ஒரு சோதனை உரையாடல். படிக்கலாம், பதில் அனுப்ப முடியாது.", tooMany: "இந்த உரையாடலின் செய்தி வரம்பு முடிந்தது.",
     returnLine: "விற்பனையாளருக்கு திருப்பி அனுப்புதல்",
     fields: { date: "நாள்", slot: "நேரம்", address: "முகவரி", landmark: "அடையாளம்", pincode: "பின்கோடு", payment: "கட்டணம்", amount: "தொகை", rto: "அடுத்து" },
     slots: { morning: "காலை", afternoon: "மதியம்", evening: "மாலை" },

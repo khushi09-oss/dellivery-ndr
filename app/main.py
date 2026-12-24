@@ -2,6 +2,7 @@ import hmac
 import logging
 import os
 import time
+from pathlib import Path
 from typing import Literal
 
 import psycopg
@@ -11,7 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import db, ops, vault, workflow
+from app import chat, db, demo, ops, vault, workflow
 from app.tms import TMSRejected, TMSUnavailable
 
 # httpx2 logs every request URL at INFO; URLs carry AWBs and pincodes, which must not reach logs.
@@ -43,6 +44,16 @@ def not_found(_, exc):
 @app.exception_handler(ops.Conflict)
 def conflict(_, exc):
     return error(409, "CONFLICT", str(exc))
+
+
+@app.exception_handler(chat.Limit)
+def limit(_, exc):
+    return error(429, exc.code, str(exc))
+
+
+@app.exception_handler(demo.Unavailable)
+def demo_off(_, exc):
+    return error(503, "DEMO_UNAVAILABLE", str(exc))
 
 
 @app.exception_handler(TMSUnavailable)
@@ -92,6 +103,39 @@ def eval_message(conversation_id: str, body: CustomerMessage):
     return {"messages": [{"text": t} for t in workflow.handle(conversation_id, body.text)]}
 
 
+# Customer chat. No login: the conversation id is a random UUID, so the link is the secret.
+
+@app.get("/api/chat/{conversation_id}")
+def chat_view(conversation_id: str):
+    return chat.view(conversation_id)
+
+
+@app.post("/api/chat/{conversation_id}/messages")
+def chat_send(conversation_id: str, body: CustomerMessage):
+    return chat.send(conversation_id, body.text)
+
+
+# Demo for judges. The ops passcode is shown on the start page on purpose (sandbox data; judges have nobody to ask).
+
+ReasonCode = Literal["CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED", "ADDRESS_ISSUE", "COD_NOT_READY", "CUSTOMER_REFUSED"]
+Language = Literal["en", "hinglish", "hi", "ta"]
+
+
+class StartDemo(BaseModel):
+    reason_code: ReasonCode
+    language: Language
+
+
+@app.post("/api/demo/conversations")
+def demo_start(body: StartDemo):
+    return {"conversation_id": demo.start(body.reason_code, body.language)}
+
+
+@app.get("/api/demo/info")
+def demo_info():
+    return {"ops_passcode": os.environ.get("OPS_PASSWORD") or None}
+
+
 # Ops console. One shared passcode (OPS_PASSWORD); the session is a signed, HttpOnly cookie.
 # No login rate limit: the passcode is shown on the public demo page on purpose, so guessing gains nothing.
 
@@ -121,15 +165,24 @@ def ops_login(body: Login):
     return r
 
 
-@app.get("/api/ops/conversations", dependencies=[Depends(ops_user)])
-def ops_list(
+def ops_filters(
     state: States | None = None,
     reason_code: str | None = Query(None, max_length=64),
     brand: str | None = Query(None, max_length=100),
-    language: Literal["en", "hinglish", "hi", "ta"] | None = None,
+    language: Language | None = None,
     needs_attention: bool | None = None,
 ):
-    return {"items": ops.conversations(state, reason_code, brand, language, needs_attention)}
+    return {"state": state, "reason_code": reason_code, "brand": brand, "language": language, "needs_attention": needs_attention}
+
+
+@app.get("/api/ops/conversations", dependencies=[Depends(ops_user)])
+def ops_list(filters: dict = Depends(ops_filters)):
+    return {"items": ops.conversations(**filters)}
+
+
+@app.get("/api/ops/metrics", dependencies=[Depends(ops_user)])
+def ops_metrics(filters: dict = Depends(ops_filters)):
+    return ops.metrics(**filters)
 
 
 @app.get("/api/ops/conversations/{conversation_id}", dependencies=[Depends(ops_user)])
@@ -150,3 +203,14 @@ def ops_handback(conversation_id: str):
 @app.post("/api/ops/conversations/{conversation_id}/messages", dependencies=[Depends(ops_user)])
 def ops_message(conversation_id: str, body: CustomerMessage):
     return ops.desk(conversation_id, "message", body.text)
+
+
+@app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
+def api_not_found(rest: str):
+    # Without this, an unknown /api address opened like a page would get the website instead of a JSON 404.
+    raise HTTPException(404, "Not Found")
+
+
+# The built website (web/dist). Deep links like /chat/<id> get index.html; /api/* routes always win.
+# On Vercel these files are served from the CDN. check_dir=False: tests and the API run without a build.
+app.frontend("/", directory=Path(__file__).parent.parent / "web" / "dist", fallback="index.html", check_dir=False)

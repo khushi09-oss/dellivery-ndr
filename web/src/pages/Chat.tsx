@@ -2,39 +2,55 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError, type Chat as ChatData, type Lang, type Pending } from "../api";
 import { WORDS, dateLabel, htmlLang, timeOf, usePoll } from "../lib";
 
-type Outbox = { text: string; failed: boolean } | null;
+// base: how many customer messages the server had when this one was sent
+type Outbox = { text: string; failed: boolean; base: number; kind?: "offline" | "server" } | null;
+const customerCount = (c: ChatData | null) => c?.messages.filter((m) => m.sender === "customer").length ?? 0;
+/** The server already has the message: one more customer message than before, ending with this text. */
+const stored = (c: ChatData | null, o: NonNullable<Outbox>) =>
+  customerCount(c) > o.base && c!.messages.filter((m) => m.sender === "customer").at(-1)?.text === o.text;
 
 export default function Chat({ id }: { id: string }) {
   const [chat, setChat] = useState<ChatData | null>(null);
   const [missing, setMissing] = useState(false);
   const [outbox, setOutbox] = useState<Outbox>(null);
   const [draft, setDraft] = useState("");
+  // why the server stopped taking messages from this page: a test chat (409) or the per-chat cap (429)
+  const [shut, setShut] = useState<"viewOnly" | "tooMany" | null>(null);
   const thread = useRef<HTMLOListElement>(null);
   const sending = outbox !== null && !outbox.failed;
 
+  // keeps polling while a message is sending: the server may take a while on the courier update
   usePoll(async () => {
-    if (sending) return;
     try { setChat(await api.chat(id)); setMissing(false); }
     catch (e) { if (e instanceof ApiError && e.status === 404) setMissing(true); }
-  }, 3000, [id, sending]);
+  }, 3000, [id]);
 
   // refocus: put the keyboard back in the composer when the control that sent it disappears
   async function send(text: string, refocus = false) {
     text = text.trim();
     if (!text || sending) return;
-    setOutbox({ text, failed: false });
+    const o = { text, failed: false, base: customerCount(chat) };
+    setOutbox(o);
     setDraft("");
     try { setChat(await api.send(id, text)); setOutbox(null); }
     catch (e) {
-      if (e instanceof ApiError && e.status !== 0) { setOutbox(null); setChat(await api.chat(id).catch(() => chat)); }
-      else setOutbox({ text, failed: true });
+      const status = e instanceof ApiError ? e.status : 0;
+      if (status === 409 || status === 429) { setOutbox(null); setShut(status === 409 ? "viewOnly" : "tooMany"); }
+      else if (status === 404) { setOutbox(null); setMissing(true); }
+      else {
+        // offline or server trouble: keep the message unless the server already has it
+        const fresh = await api.chat(id).catch(() => null);
+        if (fresh) setChat(fresh);
+        setOutbox(fresh && stored(fresh, o) ? null
+          : status === 0 || status >= 500 ? { ...o, failed: true, kind: status === 0 ? "offline" : "server" } : null);
+      }
     }
     if (refocus) document.getElementById("msg")?.focus();
   }
 
   // retry an unsent message when the connection comes back
   useEffect(() => {
-    if (!outbox?.failed) return;
+    if (!outbox?.failed || outbox.kind !== "offline") return; // server trouble waits for a tap
     const retry = () => send(outbox.text);
     addEventListener("online", retry);
     const t = setTimeout(retry, 8000);
@@ -53,12 +69,15 @@ export default function Chat({ id }: { id: string }) {
   if (missing) return (
     <main className="chat gone" lang={htmlLang(L)}>
       <header className="chat-head"><div><h1>{w.help}</h1></div></header>
-      <div className="figure"><img src="/figures/rerouted.svg" alt="" width="180" /><h2>{w.missingTitle}</h2><p>{w.missingBody}</p></div>
+      <div className="figure"><img src="/figures/rerouted.svg" alt="" width="180" height="127" /><h2>{w.missingTitle}</h2><p>{w.missingBody}</p></div>
     </main>
   );
   if (!chat) return <main className="chat"><p className="loading" role="status">…</p></main>;
 
-  const locked = chat.state === "opted_out" || chat.state === "closed";
+  const locked = chat.state === "opted_out" || chat.state === "closed" || shut !== null;
+  const pending = outbox && !stored(chat, outbox) ? outbox : null;
+  // a Yes on the read-back waits for the courier update: say so instead of showing typing dots
+  const saving = chat.state === "writing" || (sending && chat.state === "confirming" && outbox?.text === chat.quick_replies?.[0]?.value);
   const confirming = chat.state === "confirming" && chat.pending;
   const firstDesk = chat.messages.findIndex((m) => m.sender === "desk");
 
@@ -80,9 +99,10 @@ export default function Chat({ id }: { id: string }) {
             </Fragmentish>
           )
         ))}
-        {outbox && <li className="msg msg--customer msg--pending" aria-hidden="true">{outbox.text}<time>{outbox.failed ? w.notSent : "…"}</time></li>}
-        {outbox?.failed && <li className="notice notice--bad">{w.offline}</li>}
-        {sending && <li className="typing" aria-hidden="true"><span /><span /><span /></li>}
+        {pending && <li className="msg msg--customer msg--pending" aria-hidden="true">{pending.text}<time>{pending.failed ? w.notSent : "…"}</time></li>}
+        {pending?.kind === "offline" && <li className="notice notice--bad">{w.offline}</li>}
+        {pending?.kind === "server" && <li className="notice notice--bad">{w.serverBusy} <button className="linkish" onClick={() => send(pending.text, true)}>{w.retry}</button></li>}
+        {sending && !saving && <li className="typing" aria-hidden="true"><span /><span /><span /></li>}
         {confirming && !sending && (
           <li className="confirm fade-in" aria-label={w.confirm}>
             <h2>{w.confirm}</h2>
@@ -96,9 +116,9 @@ export default function Chat({ id }: { id: string }) {
             )}
           </li>
         )}
-        {chat.state === "writing" && <li className="working">{w.working}<span className="bar" aria-hidden="true" /></li>}
+        {saving && <li className="working">{w.working}<span className="bar" aria-hidden="true" /></li>}
         {chat.state === "resolved" && (
-          <li className="confirm confirm--done fade-in"><img src="/figures/calendar.svg" alt="" width="84" /><h2>{w.done}</h2></li>
+          <li className="confirm confirm--done fade-in"><img src="/figures/calendar.svg" alt="" width="84" height="77" /><h2>{w.done}</h2></li>
         )}
       </ol>
 
@@ -109,11 +129,11 @@ export default function Chat({ id }: { id: string }) {
       </div>
 
       {locked ? (
-        <p className="locked">{chat.state === "opted_out" ? w.stopped : w.closed}</p>
+        <p className="locked">{shut ? w[shut] : chat.state === "opted_out" ? w.stopped : w.closed}</p>
       ) : (
         <form className="composer" onSubmit={(e) => { e.preventDefault(); send(draft, true); }}>
           <label className="visually-hidden" htmlFor="msg">{w.placeholder}</label>
-          <input id="msg" className="input" placeholder={w.placeholder} value={draft} maxLength={1000} autoComplete="off"
+          <input id="msg" className="input" placeholder={w.placeholder} value={draft} maxLength={2000} autoComplete="off"
             enterKeyHint="send" onChange={(e) => setDraft(e.target.value)} />
           <button className="btn btn--primary" aria-label={w.send} aria-disabled={sending || !draft.trim() || undefined}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>

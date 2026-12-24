@@ -271,19 +271,33 @@ LANDMARK_BEFORE = re.compile(r"^(?:landmark(?:\s+is)?|near(?:by)?|nr\.?|opp(?:os
 LANDMARK_AFTER = re.compile(r"^(.+?)\s+(?:ke\s+(?:paas|pass|saamne|samne|peeche)|के\s+(?:पास|सामने|पीछे)|அருகில்|அருகே|எதிரில்|பின்னால்)$", re.I)
 HOUSE_WORD = re.compile(r"(?i)\b(?:flat|house|h\.?\s?no\.?|plot|door|shop|room|block|building|bldg|apt|no\.)|#|मकान|வீடு")
 SENTENCE_END = re.compile(r"[.।:!?]\s+")
+PIN_LABEL = re.compile(r"(?i)(?:\b(?:pin\s*code|pincode|pin)\b(?:\s+(?:is|hai|number))?|पिन\s*कोड|पिनकोड|பின்கோடு|பின் கோடு)\W*$")
+# A word: no spaces, digits or punctuation (Python's \w misses Hindi and Tamil vowel signs).
+CITY = re.compile(r"[^\s\d!-/:-@\[-`{-~।]{3,}(?:\s+[^\s\d!-/:-@\[-`{-~।]{3,}){0,2}")
+NOT_CITY = HINGLISH | {"the", "and", "but", "sorry", "please", "here", "this", "new", "address", "correct", "actually", "yes",
+                       "pin", "pincode", "code"}
 
 
 def parse_address(text: str) -> dict:
-    """Split an address message into line1, landmark and pincode (each None if absent)."""
-    found = {"line1": None, "landmark": None, "pincode": None}
+    """Split an address message into line1, landmark, pincode and city (each None if absent).
+    The city is read only when it is written just before the pincode ("Chennai 600020")."""
+    found = {"line1": None, "landmark": None, "pincode": None, "city": None}
     pins = PINCODE.findall(text)
     if pins:
         found["pincode"] = pins[-1]
     parts = [p.strip() for p in text.split(",") if p.strip()]
     line = []
     for part in parts:
-        if found["pincode"] and found["pincode"] in part and part is not parts[0] or (pins and PINCODE.fullmatch(part)):
-            continue  # the pincode part ("pincode 560038", "Kolkata 700016")
+        if found["pincode"] and found["pincode"] in part:  # keep only what comes before the pincode, minus its label
+            part = PIN_LABEL.sub("", part[: part.rfind(found["pincode"])]).strip(" :-–")
+            words = SENTENCE_END.split(part)[-1].split()
+            while words and (len(words[0]) < 3 or words[0].lower() in NOT_CITY):
+                words.pop(0)  # "but it is Pune 411001"
+            if words and CITY.fullmatch(" ".join(words)) and not NOT_CITY & {w.lower() for w in words}:
+                found["city"] = " ".join(words)  # "Kolkata 700016"
+                continue
+            if not part:
+                continue
         chunk = SENTENCE_END.split(part)[-1].strip()  # drop "The address is wrong. It is ..."
         m = LANDMARK_BEFORE.match(chunk) or LANDMARK_AFTER.match(chunk)
         if m:
@@ -298,6 +312,17 @@ def parse_address(text: str) -> dict:
     if line:
         found["line1"] = ", ".join(line)
     return found
+
+
+def reply_language(text: str, current: str) -> str:
+    """Addresses are typed in Latin letters whatever the customer speaks, and street names hold words like "main":
+    an address-like message never switches the chat to English or Hinglish. A Hindi or Tamil script always counts."""
+    lang = detect_language(text)
+    if lang in ("en", "hinglish"):
+        found = parse_address(text)
+        if found["pincode"] or found["landmark"] or HOUSE_WORD.search(text):
+            return current
+    return lang or current
 
 
 TEXTS.update({
@@ -338,10 +363,10 @@ TEXTS.update({
         "ta": "பின்கோடு {pincode}-க்கு நாங்கள் டெலிவரி செய்வதில்லை. சரிபார்த்து சரியான பின்கோடை அனுப்புங்கள்.",
     },
     "confirm_address": {
-        "en": "New address: {line1}, near {landmark}, pincode {pincode}. Shall I confirm? (yes / no)",
-        "hinglish": "Naya address: {line1}, {landmark} ke paas, pincode {pincode}. Confirm kar doon? (haan / nahi)",
-        "hi": "नया पता: {line1}, {landmark} के पास, पिनकोड {pincode}। क्या मैं पक्का कर दूँ? (हाँ / नहीं)",
-        "ta": "புதிய முகவரி: {line1}, {landmark} அருகில், பின்கோடு {pincode}. உறுதி செய்யலாமா? (ஆம் / இல்லை)",
+        "en": "New address: {line1}, near {landmark}, {city} {pincode}. Shall I confirm? (yes / no)",
+        "hinglish": "Naya address: {line1}, {landmark} ke paas, {city} {pincode}. Confirm kar doon? (haan / nahi)",
+        "hi": "नया पता: {line1}, {landmark} के पास, {city} {pincode}। क्या मैं पक्का कर दूँ? (हाँ / नहीं)",
+        "ta": "புதிய முகவரி: {line1}, {landmark} அருகில், {city} {pincode}. உறுதி செய்யலாமா? (ஆம் / இல்லை)",
     },
     "done_address": {
         "en": "Done. Your address is updated and the courier will use it on the next attempt.",
@@ -433,3 +458,29 @@ REASON_QUESTION = {
 
 def reason_question(reason_code: str) -> str:
     return REASON_QUESTION.get(reason_code, "ask_day_slot")
+
+
+# Quick-reply buttons. Label and value are the same text, and each one must parse as what it says (tests/test_agent.py).
+BUTTONS = {
+    "yes": {"en": "Yes, confirm", "hinglish": "Haan, confirm", "hi": "हाँ, सही है", "ta": "ஆம், சரி"},
+    "change": {"en": "No, change it", "hinglish": "Nahi, badlo", "hi": "नहीं, बदलें", "ta": "இல்லை, மாற்று"},
+    "tmr_morning": {"en": "Tomorrow morning", "hinglish": "Kal subah", "hi": "कल सुबह", "ta": "நாளை காலை"},
+    "tmr_evening": {"en": "Tomorrow evening", "hinglish": "Kal shaam", "hi": "कल शाम", "ta": "நாளை மாலை"},
+    "day_after_morning": {"en": "Day after tomorrow, morning", "hinglish": "Parso subah", "hi": "परसों सुबह", "ta": "நாளை மறுநாள் காலை"},
+    "pay_online": {"en": "Pay online", "hinglish": "Online pay", "hi": "ऑनलाइन भुगतान", "ta": "ஆன்லைனில் செலுத்து"},
+    "return_it": {"en": "Return it", "hinglish": "Wapas bhej do", "hi": "वापस भेज दें", "ta": "திருப்பி அனுப்பு"},
+}
+FIRST_BUTTONS = {
+    "COD_NOT_READY": ["pay_online", "tmr_morning", "tmr_evening", "return_it"],
+    "CUSTOMER_REFUSED": ["tmr_morning", "tmr_evening", "return_it"],
+}
+
+
+def quick_replies(state: str, reason_code: str, lang: str, draft_type: str | None = None) -> list[dict] | None:
+    if state == "confirming":
+        keys = ["yes", "change"]  # the UI relies on this order
+    elif state in ("contacted", "collecting") and reason_code != "ADDRESS_ISSUE" and draft_type != "address":
+        keys = FIRST_BUTTONS.get(reason_code, ["tmr_morning", "tmr_evening", "day_after_morning"])
+    else:
+        return None
+    return [{"label": BUTTONS[k][lang], "value": BUTTONS[k][lang]} for k in keys]

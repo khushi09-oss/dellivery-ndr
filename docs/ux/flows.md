@@ -1,6 +1,6 @@
 # User flows: customer chat and ops console
 
-Status: approved 2026-12-21. Decisions: bilingual first message, demo start page with the ops passcode shown, no translation in console, calm modern look, small animations. Updated 2026-12-21: light mode is the default (dark kept as an option); console split into Conversations and Metrics tabs to cut clutter.
+Status: approved 2026-12-21. Decisions: bilingual first message, demo start page with the ops passcode shown, no translation in console, calm modern look, small animations. Updated 2026-12-21: light mode is the default (dark kept as an option); console split into Conversations and Metrics tabs to cut clutter. Updated 2026-12-23: matched to the built API (chips, read-back, errors); every path below was run against the real backend and the courier sandbox.
 API: docs/api.md. States are the ones in docs/design.md: `new, contacted, collecting, confirming, writing, resolved`, side states `human, closed, opted_out, failed`.
 
 ## 1. Customer chat (mobile first)
@@ -24,18 +24,19 @@ flowchart TD
 ### First message and chips per reason
 | Reason (TMS `reason_code`) | First message asks | Quick-reply chips |
 |---|---|---|
-| CUSTOMER_NOT_REACHABLE, FUTURE_DELIVERY_REQUESTED | When should we come again? | Day chips (Today, Tomorrow, next valid day; Sundays skipped) then slot chips (Morning, Afternoon, Evening) |
-| ADDRESS_ISSUE | House no., landmark, 6-digit pincode (courier remark says which part was missing) | none; free text. Pincode checked before read-back |
-| COD_NOT_READY | Pay online instead, or pick a new day? | Pay online, New day, Return it |
-| CUSTOMER_REFUSED | Do you still want this order? | Yes, deliver it / No, return it |
+| CUSTOMER_NOT_REACHABLE, FUTURE_DELIVERY_REQUESTED | When should we come again? | Tomorrow morning, Tomorrow evening, Day after tomorrow morning |
+| ADDRESS_ISSUE | House no., landmark, 6-digit pincode | none; free text. Pincode checked before read-back |
+| COD_NOT_READY | Pay online instead, or pick a new day? | Pay online, Tomorrow morning, Tomorrow evening, Return it |
+| CUSTOMER_REFUSED | Do you still want this order? | Tomorrow morning, Tomorrow evening, Return it |
 
-Chips are shortcuts only; typing always works. Chip labels are in the chat's language.
+Chips are shortcuts only; typing always works. Label and sent text are the same, in the chat's language, so the customer's bubble shows exactly what they tapped. On the read-back the two buttons are yes, then change ("No, change it").
 
 ### Read-back (confirm) cards
-- Re-attempt: "Wed 23 Dec, Evening (4-8 pm)". Date computed by the server in IST.
-- Address: house/flat, landmark, city, pincode with a "serviceable" tick. Unserviceable pincode: ask again, no read-back.
+- Re-attempt: Day "Thu, 24 Dec", Time "Morning". Date computed by the server in IST.
+- Address: house/flat line, landmark, city, pincode. The city is the one written just before the pincode, else the shipment's. Unserviceable pincode: ask again, no read-back.
 - Prepaid: "We'll switch this to online payment. The courier will send a payment link." No amounts promised beyond the order's COD value.
-- Return: "We'll send it back to {brand}. Is that right?" Asked once, no arguing.
+- Return: a fixed "Return to seller" line in the chat's language (the server's reason note is for ops only). Asked once, no arguing.
+- After Yes: "Updating the courier" with a thin progress bar while the server saves, then the done card with a calendar figure.
 
 ### Edge paths
 | Trigger | What the customer sees | State |
@@ -49,7 +50,7 @@ Chips are shortcuts only; typing always works. Chip labels are in the chat's lan
 | Desk hands back | Inline notice "The assistant will continue" | previous state |
 
 ### Language
-Hindi (Devanagari), Tamil script, Hinglish (Roman) and English all render in the same bubble; fonts cover Devanagari and Tamil. First message uses the NDR's `preferred_language`; when it is null, one bubble in English plus Hindi. After the first reply the agent answers in the customer's language.
+Hindi (Devanagari), Tamil script, Hinglish (Roman) and English all render in the same bubble; fonts cover Devanagari and Tamil. First message uses the NDR's `preferred_language`; when it is null, one bubble in English plus Hindi. After the first reply the agent answers in the customer's language. An address typed in English letters does not switch a Hindi or Tamil chat to English.
 
 ## 2. Ops console (desktop first)
 
@@ -74,12 +75,16 @@ flowchart LR
 - **Metrics**: one sentence ("171 parcels rescued out of 412 customers reached"), then a funnel table: contacted, replied, resolved, rescued %, median time to resolve, cost per rescue; filters apply to metrics too. Rescued = resolved by re-attempt, address update or prepaid; RTO and opt-out are resolved, not rescued.
 
 ## 3. Demo start page
-Landing page at `/`, which also works as the homepage: one line on what this is; pick a failure reason and a language, press "Start as customer" (creates a fresh sandbox NDR via `POST /api/demo/conversations`, opens `/chat/{conversation_id}`); one "Open ops console" button (`/console`, passcode login; the passcode is printed on this page for judges). Daily demo cap shows a friendly message. Below it, "How it works" in three steps (a delivery fails; they pick a fix in chat; the desk sees only what needs a person), each with a line drawing.
+Landing page at `/`, which also works as the homepage: one line on what this is; pick a failure reason and a language, press "Start as customer" (creates a fresh sandbox NDR via `POST /api/demo/conversations`, opens `/chat/{conversation_id}`); one "Open ops console" button (`/console`, passcode login; the passcode is printed on this page for judges). Errors say what happened: today's demo limit is reached (200 a day, India time), the demo isn't set up on this server, or the courier's test system isn't answering; the console still works in each case. The demo customer is always "Asha". Below it, "How it works" in three steps (a delivery fails; they pick a fix in chat; the desk sees only what needs a person), each with a line drawing.
 
 ### Chat link problems
 - **Closed** (`closed` or `opted_out`): the history stays readable and the composer is replaced by one line saying the chat has ended or messages are stopped.
 - **Not found**: ask them to open the link from their latest message again.
 - **Offline**: keep the chat, show the unsent message as "Not sent yet" and send it when the connection is back.
+- **Server trouble** (courier system down): keep the message as "Not sent yet" with "Couldn't send that just now" and a Try again button. No automatic retries.
+- **Test chat** (the graders' automated chats): readable; the composer is replaced by "This is a test chat. You can read it, but not reply."
+- **Message limit** (60 customer messages): the composer is replaced by one line saying the limit is reached.
+All of these lines exist in English, Hinglish, Hindi and Tamil.
 
 ## 4. End-to-end check list (each must be demoable)
 1. NDR arrives → first message → reply → confirm → write-back → resolved (shown in both screens).

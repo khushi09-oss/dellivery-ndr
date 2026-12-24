@@ -16,10 +16,11 @@ Checked in this order, in en/hinglish/hi/ta, before any model call:
 2. Abuse: close politely with `SUPPORT_CONTACT` (env, a neutral default; we never invent a contact). Not if the same message also gives a day, slot or pincode: then the answer is handled instead.
 3. Discount, refund or free delivery: no promise; offer a re-attempt or a return. No write.
 4. Return to brand (RTO) or switch to prepaid: proposed, then written after one yes. Saying it again counts as the yes.
-5. Address (house number, landmark, pincode; city comes from the shipment): a 5 or 7 digit pincode is refused; a 6 digit one is checked with /v1/pincodes before the proposal.
+5. Address (house number, landmark, pincode): a 5 or 7 digit pincode is refused; a 6 digit one is checked with /v1/pincodes before the proposal. The city is read when it is written just before the pincode ("Chennai 600020"), otherwise it is the shipment's city; the read-back always shows it, so the customer confirms exactly what is written.
 6. Day and slot, including weekday names and clock times ("6 pm", "10 baje").
 7. Otherwise: steer back to the delivery with the question for this failure reason.
 Every write still needs the customer's yes on a proposal shown with the exact details, except opt-out.
+The reply language follows the customer, except that an address-like message (pincode, landmark or house word) never switches a chat to English or Hinglish: addresses are typed in Latin letters whatever the customer speaks. A Hindi or Tamil script always switches.
 
 ## Tables
 Defined in `app/schema.sql` (applied with `python -m app.db`; every statement is re-runnable):
@@ -65,13 +66,21 @@ POST /api/eval/conversations/{id}/messages {"text"}
   -> {"messages":[{"text"}]}, only after any write-back finishes
 Never log tms_api_key.
 
+## Deploy (Vercel + Neon, free tiers)
+One Vercel project from this repo. `vercel.json` builds `web/` (`npm ci && npm run build`); FastAPI (`app/main.py`) serves `web/dist` with `app.frontend(..., fallback="index.html")`, which Vercel puts on its CDN. Page links like `/chat/<id>` get `index.html`; unknown `/api/*` paths stay JSON 404s. Function region `sin1`, next to the Neon database (Singapore); `maxDuration` 300 s (Hobby maximum).
+Database: Neon (free, `sin1`), created through the Vercel Marketplace, which sets `DATABASE_URL` (pooled) on the project; psycopg prepared statements are off (`prepare_threshold=None`), because the pooler shares server connections. Tables are created by running `python -m app.db` once with the Neon address; schema changes only add, so a rollback to an older deploy loses no data.
+Settings on Vercel (stored as sensitive, not readable back): `TMS_BASE_URL`, `TMS_API_KEY`, `APP_SECRET` (new, not the local one), `OPS_PASSWORD`, `ENABLE_EVAL_API=true` (the graders call the test hooks on the live link), `SUPPORT_CONTACT`.
+
 ## Known risks (accepted for the pilot)
 - The eval hooks are unauthenticated by contract and not rate limited (limiting them could break grading); inputs are size- and format-checked.
 - Customer messages (which may include addresses) have no retention limit yet.
 - Ops login has no rate limit: the passcode is shown on the public demo page on purpose, so guessing gains nothing. Rotate `OPS_PASSWORD` to end every session.
 - If the TMS opt-out write fails, the customer is still never messaged again, but nothing retries the write yet (the timeline shows HANDED_TO_OPS); retries come with the jobs step.
 - No dependency vulnerability scan yet (`pip-audit` is not installed).
+- The demo is public: anyone can create up to 200 sandbox conversations a day, and anyone with the (public) ops passcode can see chat links and type into demo chats. Sandbox data only. A chat takes at most 60 customer messages.
+- Demo conversations ignore earlier opt-outs, because the sandbox gives every created NDR the same phone number (probed 23 Dec 2026).
 - Reply rules are keyword lists. The 300 samples score 300/300 in `scripts/eval_samples.py` against the fake TMS, but the graders will use other wording; the model fallback is meant for what the rules miss.
+- Any `/api/*` path without a route answers 404, including a wrong method on a real path (not 405).
 - If the TMS rejects an address for a reason other than the pincode, the customer is still asked to recheck the pincode.
 
 ## Open questions

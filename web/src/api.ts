@@ -11,7 +11,7 @@ export type Pending =
   | { type: "reattempt"; date: string; slot: "morning" | "afternoon" | "evening" }
   | { type: "address"; line1: string; landmark: string; city: string; pincode: string }
   | { type: "prepaid" }
-  | { type: "rto"; reason: string }
+  | { type: "rto"; reason?: string } // the chat gets no reason; ops may
   | null;
 export interface QuickReply { label: string; value: string }
 
@@ -80,5 +80,5 @@ export const api = {
   deskSend: (cid: string, text: string) => call<Detail>("POST", `/api/ops/conversations/${id(cid)}/messages`, { text }),
   metrics: (f: Filters) => call<Metrics>("GET", `/api/ops/metrics${qs(f)}`),
   startDemo: (reason_code: ReasonCode, language: Lang) => call<{ conversation_id: string }>("POST", "/api/demo/conversations", { reason_code, language }),
-  demoInfo: () => call<{ ops_passcode: string }>("GET", "/api/demo/info"),
+  demoInfo: () => call<{ ops_passcode: string | null }>("GET", "/api/demo/info"),
 };

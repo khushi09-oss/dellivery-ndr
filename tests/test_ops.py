@@ -1,10 +1,11 @@
 """Ops console API: passcode login, list, detail, takeover, hand back, desk messages, and view-only test chats."""
 import time
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import vault, workflow
+from app import db, vault, workflow
 from app.main import app
 from tests.test_eval_api import row, say, start, state
 from tests.test_flows import fake  # noqa: F401  (fixture)
@@ -163,3 +164,57 @@ def test_no_takeover_while_a_write_is_in_progress(ops, fake):
     cid = live_chat(fake)
     row("UPDATE conversations SET state = 'writing' WHERE id = %s RETURNING id", cid)
     assert ops.post(f"/api/ops/conversations/{cid}/takeover").status_code == 409
+
+
+# Metrics
+
+def metrics(ops, **filters):
+    r = ops.get("/api/ops/metrics", params=filters)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_metrics_count_each_step_of_the_funnel(ops, fake):
+    brand = f"Brand-{uuid.uuid4().hex[:6]}"  # only this test's conversations
+
+    def convo(*turns, reason="CUSTOMER_NOT_REACHABLE", **ndr):
+        cid, _ = workflow.start(fake.add_ndr(reason=reason, brand=brand, **ndr), fake.key, source="live")
+        for t in turns:
+            workflow.handle(cid, t)
+        return cid
+
+    convo()                                               # contacted, never replied
+    convo("tomorrow evening", "yes")                      # rescued: re-attempt booked
+    convo("I don't want it", "yes", reason="CUSTOMER_REFUSED")  # resolved by return to seller, not rescued
+    convo("STOP", phone="9111100001")                     # resolved by opt-out, not rescued
+    convo(phone="+91 91111 00001")                        # same phone, new shipment: never contacted
+    convo("you idiots")                                   # replied, closed, not resolved
+    fake.fail_writes = 99
+    convo("tomorrow morning", "yes")                      # write never confirmed: ops must check, not a rescue
+    fake.fail_writes = 0
+    assert metrics(ops, brand=brand) == {
+        "contacted": 6, "replied": 5, "resolved": 3, "rescued": 1, "rescued_pct": 1 / 6,
+        "median_minutes_to_resolve": 0, "cost_inr_total": 0, "cost_per_rescue_inr": 0,
+    }
+
+
+def test_median_time_to_resolve_uses_rescues_and_returns(ops, fake):
+    brand = f"Brand-{uuid.uuid4().hex[:6]}"
+    for minutes in (10, 30, 50):
+        cid, _ = workflow.start(fake.add_ndr(brand=brand), fake.key, source="live")
+        workflow.handle(cid, "tomorrow evening")
+        workflow.handle(cid, "yes")
+        with db.connect() as conn:
+            conn.execute("UPDATE conversations SET resolved_at = created_at + make_interval(mins => %s) WHERE id = %s", (minutes, cid))
+    assert metrics(ops, brand=brand)["median_minutes_to_resolve"] == 30
+
+
+def test_metrics_with_nothing_to_divide_by(ops):
+    assert metrics(ops, brand="No such brand") == {
+        "contacted": 0, "replied": 0, "resolved": 0, "rescued": 0, "rescued_pct": 0,
+        "median_minutes_to_resolve": None, "cost_inr_total": 0, "cost_per_rescue_inr": None,
+    }
+
+
+def test_metrics_need_the_ops_login(fake):
+    assert TestClient(app, base_url="https://testserver").get("/api/ops/metrics").status_code == 401

@@ -25,8 +25,10 @@ Conversation states: `contacted` (first message sent, waiting), `collecting` (so
 
 ## Customer chat (no login; the conversation id is a random UUID, so the link is the secret)
 
-- `GET /api/chat/{conversation_id}` → `{conversation_id, brand, language, state, messages: [Message without intent], quick_replies: [QuickReply] | null, pending: Pending}` (planned)
-- `POST /api/chat/{conversation_id}/messages` `{"text"}` → same shape as GET, after the agent has acted (planned)
+- `GET /api/chat/{conversation_id}` → `{conversation_id, brand, language, state, messages: [Message without intent], quick_replies: [QuickReply] | null, pending: Pending}` (built)
+- `POST /api/chat/{conversation_id}/messages` `{"text"}` (1–2000 characters) → same shape as GET, after the agent has acted, including any TMS write-back (built). 409 `CONFLICT` for test (eval) conversations: they can be viewed, not written to.
+- Quick replies: `confirming` → [yes, change]. `contacted`/`collecting` → day buttons (tomorrow morning, tomorrow evening, day after tomorrow morning); `COD_NOT_READY` → pay online, tomorrow morning, tomorrow evening, return it; `CUSTOMER_REFUSED` → tomorrow morning, tomorrow evening, return it. `null` for `ADDRESS_ISSUE`, while an address is being typed, and in every other state. A test sends every button in every language and checks it is understood as what it says.
+- In the chat, a `rto` pending is just `{"type": "rto"}`: the reason stays with ops.
 - Live updates: poll the GET every 3 s while the tab is visible. No SSE/WebSockets (serverless time limits).
 
 ## Ops console (passcode = `OPS_PASSWORD`)
@@ -39,19 +41,20 @@ Conversation states: `contacted` (first message sent, waiting), `collecting` (so
   Hand back returns the conversation to the state it had before takeover (resolved/closed/opted_out stay as they are).
   `source` is `"eval"` (created by the graders' test hooks), `"demo"` or `"live"`. Eval conversations are `read_only: true`: visible, but takeover, hand back and desk messages return 409 `CONFLICT`, so nobody can interfere with an automated test in progress.
   A desk message takes over automatically if the desk had not taken over yet, so the agent never answers at the same time.
-- `GET /api/ops/metrics` (same filters as the list) → `{contacted, replied, resolved, rescued, rescued_pct, median_minutes_to_resolve, cost_inr_total, cost_per_rescue_inr}` (planned)
+- `GET /api/ops/metrics` (same filters as the list) → `{contacted, replied, resolved, rescued, rescued_pct, median_minutes_to_resolve, cost_inr_total, cost_per_rescue_inr}` (built)
+  Contacted = got our first message (a number that sent STOP earlier is never contacted). Replied = the customer wrote at least once. A write counts only once the TMS confirmed it (an unconfirmed write waiting for ops is not a rescue). `rescued_pct` is a fraction (0 to 1; 0 when nobody was contacted). `median_minutes_to_resolve`: first message to confirmed TMS write, whole minutes, over rescues and returns; `null` if none. `cost_inr_total` is 0 until the model fallback exists; `cost_per_rescue_inr` is `null` when nothing was rescued.
   **Rescued** (confirmed by the user) = resolved with a TMS write that keeps the parcel moving to the customer (re-attempt, address update or switch to prepaid). RTO and opt-out are resolved but not rescued. `rescued_pct = rescued / contacted`. Cost per rescue = model spend / rescued.
 - Poll list and metrics every 5 s while visible.
 
 ## Demo
 
-- `POST /api/demo/conversations` `{"reason_code", "language"}` → `{conversation_id}`: creates a fresh NDR in our own sandbox tenant (`POST /v1/sandbox/ndr`) and starts the conversation, so judges can try the chat at `/chat/{conversation_id}`. Capped per day. (planned)
+- `POST /api/demo/conversations` `{"reason_code", "language"}` → `{conversation_id}`: creates a fresh NDR in our own sandbox tenant (`TMS_API_KEY`, `POST /v1/sandbox/ndr`) and starts the conversation, so judges can try the chat at `/chat/{conversation_id}` (built). `reason_code` is one of the 5 TMS reason codes; `language` is en, hinglish, hi or ta. At most 200 demo conversations per day (India time): then 429 `DEMO_LIMIT`, before the sandbox is touched. 503 `DEMO_UNAVAILABLE` if `TMS_API_KEY` is not set. The sandbox gives every created NDR the same phone number, so demo conversations ignore earlier opt-outs (STOP still ends that chat and is written to the TMS).
 
 ## Errors
 
-Every error response is `{"error": {"code", "message"}}`, e.g. 401 `UNAUTHORIZED` (ops cookie missing or expired), 404 `NOT_FOUND` (unknown chat link), 409 `CONFLICT`, 422 `INVALID_INPUT`, 429 `DEMO_LIMIT`, 503 `TMS_UNAVAILABLE`.
+Every error response is `{"error": {"code", "message"}}`, e.g. 401 `UNAUTHORIZED` (ops cookie missing or expired), 404 `NOT_FOUND` (unknown chat link), 409 `CONFLICT`, 422 `INVALID_INPUT`, 429 `DEMO_LIMIT` or `TOO_MANY_MESSAGES` (a chat takes at most 60 customer messages), 502 `TMS_REJECTED`, 503 `TMS_UNAVAILABLE` or `DEMO_UNAVAILABLE`.
 
-- `GET /api/demo/info` → `{ops_passcode}` for the demo start page (planned). The passcode is shown publicly on purpose (user's decision: sandbox data, judges have nobody to ask); it lives only in `OPS_PASSWORD` on the server.
+- `GET /api/demo/info` → `{ops_passcode}` for the demo start page (built; `null` if `OPS_PASSWORD` is not set). The passcode is shown publicly on purpose (user's decision: sandbox data, judges have nobody to ask); it lives only in `OPS_PASSWORD` on the server.
 
 ## Privacy
 

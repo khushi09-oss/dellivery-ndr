@@ -42,6 +42,25 @@ def test_address_is_confirmed_then_written_with_city_from_the_shipment(fake):
     assert state(cid) == "resolved"
 
 
+def test_address_in_another_city_keeps_the_chat_language_and_shows_the_city(fake):
+    awb, cid, replies = chat(fake, "ADDRESS_ISSUE", "12, Gandhi Street, Adyar, Chennai 600020, near the post office", language="ta")
+    assert state(cid) == "confirming" and row("SELECT language FROM conversations WHERE id = %s", cid)[0] == "ta"
+    assert "Chennai" in replies[0][0] and "உறுதி" in replies[0][0]  # read back in Tamil, city included
+    say(cid, "ஆம்")
+    assert written(fake, "address")[0]["city"] == "Chennai"
+
+
+def test_yes_with_a_different_city_is_a_change_not_a_confirmation(fake):
+    awb, cid, _ = chat(fake, "ADDRESS_ISSUE", "Flat 12B, Rose Villa, MG Road, opposite City Mall, 560001", "yes, but it is Pune 560001")
+    assert fake.applied == [] and state(cid) == "confirming"
+    assert row("SELECT pending->>'city' FROM conversations WHERE id = %s", cid)[0] == "Pune"
+
+
+def test_read_back_shows_the_city_that_will_be_written(fake):
+    awb, cid, replies = chat(fake, "ADDRESS_ISSUE", "Flat 12B, Rose Villa, MG Road, opposite City Mall, 560001")
+    assert "Mumbai" in replies[0][0]
+
+
 def test_five_digit_pincode_is_refused_and_the_correction_is_used(fake):
     awb, cid, replies = chat(fake, "ADDRESS_ISSUE", "Flat 7C, Neel Kamal Society, near Axis Bank ATM, pincode 41102", "Sorry, 411021 hai", "Haan sahi hai")
     assert written(fake, "address") == [{"line1": "Flat 7C, Neel Kamal Society", "landmark": "Axis Bank ATM", "city": "Mumbai", "pincode": "411021"}]

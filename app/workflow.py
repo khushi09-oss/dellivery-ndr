@@ -56,12 +56,12 @@ LANDED = {
 }
 
 
-def start(awb: str, tms_api_key: str, source: str) -> tuple[str, list[str]]:
+def start(awb: str, tms_api_key: str, source: str, language: str | None = None) -> tuple[str, list[str]]:
     ndr = make_tms(tms_api_key).get_ndr(awb)
     if ndr is None:
         raise NotFound(awb)
     customer = ndr["customer"]
-    lang = agent.FROM_TMS.get(customer.get("preferred_language"), "en")
+    lang = language or agent.FROM_TMS.get(customer.get("preferred_language"), "en")
     first_name = (customer.get("name") or "").split(" ")[0]
     phone = customer.get("phone")
     phone_hash = vault.phone_hash(phone) if phone else None
@@ -79,7 +79,9 @@ def start(awb: str, tms_api_key: str, source: str) -> tuple[str, list[str]]:
              ndr.get("attempted_at"), ndr.get("payment_mode"), ndr.get("cod_amount"), ndr["address"].get("city"),
              first_name, vault.mask_phone(phone) if phone else None, phone_hash),
         )
-        opted_out = phone_hash and conn.execute(
+        # Demo customers are made up, and the sandbox gives them all one phone number: an earlier demo STOP must not
+        # silence every later demo. Graders' and real conversations keep STOP permanent.
+        opted_out = source != "demo" and phone_hash and conn.execute(
             "SELECT 1 FROM opt_outs WHERE tenant = %s AND phone_hash = %s", (key_hash(tms_api_key), phone_hash)
         ).fetchone()
         conn.execute(
@@ -126,7 +128,7 @@ def handle(conversation_id: str, text: str) -> list[str]:
 
 
 def _decide(conn, conv: dict, text: str) -> Turn:
-    lang = agent.detect_language(text) or conv["language"]
+    lang = agent.reply_language(text, conv["language"])
     if lang != conv["language"]:
         conn.execute("UPDATE conversations SET language = %s WHERE id = %s", (lang, conv["id"]))
         conv["language"] = lang
@@ -220,7 +222,7 @@ def _changes(pending, day_offset, slot, address, now) -> bool:
         day = date_for(day_offset, now).isoformat() if day_offset is not None else None
         return day not in (None, pending["date"]) or slot not in (None, pending["slot"])
     if pending["type"] == "address":
-        return any(address[k] not in (None, pending[k]) for k in ("line1", "landmark", "pincode"))
+        return any(address[k] not in (None, pending[k]) for k in ("line1", "landmark", "pincode", "city"))
     return day_offset is not None or slot is not None or address["pincode"] is not None
 
 
@@ -244,7 +246,7 @@ def _reattempt(conn, conv, draft, day_offset, slot, now, say) -> Turn:
 
 
 def _address(conn, conv, draft, found, say) -> Turn:
-    draft = {"type": "address"} | {k: found[k] or draft.get(k) for k in ("line1", "landmark", "pincode")}
+    draft = {"type": "address"} | {k: found[k] or draft.get(k) for k in ("line1", "landmark", "pincode", "city")}
     pin = draft["pincode"]
     if pin and len(pin) != 6:
         draft["pincode"] = None
@@ -267,7 +269,7 @@ def _address(conn, conv, draft, found, say) -> Turn:
     if missing:
         _save(conn, conv["id"], "collecting", draft, None)
         return Turn([say(f"ask_{missing}")], f"Address, {missing} missing")
-    return _propose(conn, conv, draft | {"city": conv["city"]}, conv["language"])
+    return _propose(conn, conv, draft | {"city": draft["city"] or conv["city"]}, conv["language"])
 
 
 def _propose(conn, conv, proposal: dict, lang: str) -> Turn:
@@ -277,7 +279,8 @@ def _propose(conn, conv, proposal: dict, lang: str) -> Turn:
     if kind == "reattempt":
         reply = agent.say("confirm_reattempt", lang, **_shown(proposal, lang))
     elif kind == "address":
-        reply = agent.say("confirm_address", lang, line1=proposal["line1"], landmark=proposal["landmark"], pincode=proposal["pincode"])
+        reply = agent.say("confirm_address", lang, line1=proposal["line1"], landmark=proposal["landmark"], city=proposal["city"],
+                          pincode=proposal["pincode"])
     elif kind == "rto":
         reply = agent.say("confirm_rto", lang, brand=conv["brand"])
     else:
