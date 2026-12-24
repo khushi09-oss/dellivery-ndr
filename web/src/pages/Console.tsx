@@ -71,6 +71,7 @@ function Conversations({ filters, setFilters, onAuthError }: { filters: Filters;
   const [items, setItems] = useState<ListItem[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [needsCount, setNeedsCount] = useState(0);
+  const [allCount, setAllCount] = useState(0);
   const [openId, setOpenId] = useState<string | null>(() => new URLSearchParams(location.search).get("c"));
 
   usePoll(async () => {
@@ -78,6 +79,7 @@ function Conversations({ filters, setFilters, onAuthError }: { filters: Filters;
       const all = (await api.list(filters)).items;
       const needs = all.filter((i) => i.needs_attention);
       setNeedsCount(needs.filter((i) => i.attention_reason !== "desk_active").length);
+      setAllCount(all.length);
       setItems(view === "needs" ? needs : all);
       setLoadError(false);
     } catch (e) { setLoadError(true); onAuthError(e); }
@@ -117,7 +119,13 @@ function Conversations({ filters, setFilters, onAuthError }: { filters: Filters;
         </form>
         {loadError && <p className="field-error list-empty" role="alert">Couldn’t load conversations. Trying again…</p>}
         {items === null ? (loadError ? null : <p className="loading" role="status">Loading…</p>)
-          : items.length === 0 ? <p className="quiet list-empty">{view === "needs" ? "Nothing waiting." : "No conversations match."}</p>
+          : items.length === 0 ? (
+            <p className="quiet list-empty">
+              {view === "needs" ? "Nothing waiting." : "No conversations match."}
+              {/* an empty desk is a dead end for a first visit: point at the chats that do exist */}
+              {view === "needs" && allCount > 0 && <> <button className="linkish" onClick={() => { setView("all"); document.querySelector<HTMLElement>(".seg button:last-child")?.focus(); }}>See all {count(allCount)} chat{allCount === 1 ? "" : "s"}</button></>}
+            </p>
+          )
           : (
             <ul className="list">
               {items.map((i) => (

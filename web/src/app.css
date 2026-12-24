@@ -236,3 +236,6 @@ button, a, label, input, select { touch-action: manipulation; }
 .convo-head h2, .convo-head p, .banner { overflow-wrap: anywhere; }
 .event { min-width: 0; }
 .event span { min-width: 0; overflow-wrap: anywhere; }
+
+/* the way out of an empty desk must read as a link, not a muted aside */
+.list-empty .linkish { color: var(--color-ink); text-decoration: underline; text-underline-offset: 3px; }
