@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, MOCK, type Detail, type Filters, type ListItem, type Metrics as MetricsData, type TimelineEvent } from "../api";
-import { ATTENTION, LANGS, REASONS, STATES, htmlLang, inr, count, onLink, timeOf, usePoll, whenOf } from "../lib";
+import { ATTENTION, LANGS, REASONS, STATES, dateLabel, htmlLang, inr, count, onLink, timeOf, usePoll, whenOf } from "../lib";
 
 type Tab = "conversations" | "metrics";
 
@@ -163,7 +163,9 @@ const EVENT_TEXT: Record<string, string> = {
 };
 /** The step's name, then the server's short note; a reason code becomes its plain name. */
 const eventLine = (e: TimelineEvent) => {
-  const detail = e.detail in REASONS ? REASONS[e.detail as keyof typeof REASONS] : e.detail;
+  const detail = e.detail in REASONS ? REASONS[e.detail as keyof typeof REASONS]
+    // "reattempt 2026-12-26 evening" reads as "re-attempt on Sat, 26 Dec, evening"
+    : e.detail.replace(/^reattempt (\d{4}-\d{2}-\d{2})\b ?/, (_, ymd: string) => `re-attempt on ${dateLabel(ymd, "en")}, `).replace(/, $/, "");
   return [EVENT_TEXT[e.type] || e.type, detail].filter(Boolean).join(": ");
 };
 const eventTone = (t: string) => (["WRITE_UNKNOWN", "WRITE_REJECTED", "HANDED_TO_OPS"].includes(t) ? "bad" : ["WRITE_OK", "WRITE_RECONCILED"].includes(t) ? "ok" : ["TAKEOVER", "HANDBACK"].includes(t) ? "person" : "");
@@ -255,7 +257,7 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
           <form onSubmit={async (e) => { e.preventDefault(); if (!busy && text.trim() && await act(() => api.deskSend(id, text.trim()))) setText(""); }}>
             <label className="visually-hidden" htmlFor="desk-msg">Reply to {who}</label>
             <input id="desk-msg" className="input" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)}
-              placeholder={mine ? `Reply to ${who}` : `Reply to ${who} (pauses the assistant)`} autoComplete="off" />
+              placeholder={mine ? `Reply to ${who}` : "Reply (pauses the assistant)"} autoComplete="off" />
             <button className="btn" aria-disabled={busy || !text.trim() || undefined}>Send</button>
           </form>
         )}
@@ -293,7 +295,7 @@ function Metrics({ filters, onAuthError }: { filters: Filters; onAuthError: (e: 
         </tbody>
       </table>
       <dl className="kv">
-        <div><dt>Median time to resolve</dt><dd className="measured">{m.median_minutes_to_resolve === null ? "–" : `${m.median_minutes_to_resolve} min`}</dd></div>
+        <div><dt>Median time to resolve</dt><dd className="measured">{m.median_minutes_to_resolve === null ? "–" : m.median_minutes_to_resolve < 1 ? "Under 1 min" : `${count(Math.round(m.median_minutes_to_resolve))} min`}</dd></div>
         <div><dt>Cost per rescue<span className="note">AI spend divided by rescued parcels ({inr(m.cost_inr_total)} in all)</span></dt><dd className="measured">{m.cost_per_rescue_inr === null ? "–" : inr(m.cost_per_rescue_inr)}</dd></div>
       </dl>
     </main>
