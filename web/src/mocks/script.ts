@@ -41,6 +41,7 @@ const LINES: Record<string, Record<Lang, string>> = {
   unclear: { en: "Sorry, I didn’t get that. You can tap one of these, or tell me a day and time.", hinglish: "Maaf kijiye, samajh nahi aaya. Neeche se chunein, ya din aur time batayein.", hi: "माफ़ कीजिए, समझ नहीं आया। नीचे से चुनें, या दिन और समय बताएँ।", ta: "மன்னிக்கவும், புரியவில்லை. கீழே ஒன்றைத் தேர்வு செய்யுங்கள், அல்லது நாள் மற்றும் நேரம் சொல்லுங்கள்." },
   badPin: { en: "We don’t deliver to pincode {pin}. Please send the correct pincode.", hinglish: "Pincode {pin} par delivery nahi hoti. Sahi pincode bhejein.", hi: "पिनकोड {pin} पर डिलीवरी नहीं होती। सही पिनकोड भेजें।", ta: "{pin} பின்கோடுக்கு டெலிவரி இல்லை. சரியான பின்கோடை அனுப்புங்கள்." },
   stopped: { en: "Done. You won’t get any more messages from us about this order.", hinglish: "Theek hai. Is order ke baare mein ab koi message nahi aayega.", hi: "ठीक है। इस ऑर्डर के बारे में अब कोई संदेश नहीं आएगा।", ta: "சரி. இந்த ஆர்டர் பற்றி இனி செய்திகள் வராது." },
+  confirmAsk: { en: "Here’s what I have. Shall I confirm?", hinglish: "Yeh details sahi hain? Confirm karun?", hi: "ये जानकारी सही है? पक्का कर दूँ?", ta: "இந்த விவரங்கள் சரியா? உறுதி செய்யட்டுமா?" },
   yes: { en: "Yes, confirm", hinglish: "Haan, confirm", hi: "हाँ, सही है", ta: "ஆம், சரி" },
   change: { en: "No, change it", hinglish: "Nahi, badlo", hi: "नहीं, बदलें", ta: "இல்லை, மாற்று" },
   morning: { en: "Morning", hinglish: "Subah", hi: "सुबह", ta: "காலை" },

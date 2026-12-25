@@ -104,8 +104,8 @@ export default function Chat({ id }: { id: string }) {
         {pending?.kind === "server" && <li className="notice notice--bad">{w.serverBusy} <button className="linkish" onClick={() => send(pending.text, true)}>{w.retry}</button></li>}
         {sending && !saving && <li className="typing" aria-hidden="true"><span /><span /><span /></li>}
         {confirming && !sending && (
+          // the agent's message above already asks; the card is the answer sheet, named for screen readers only
           <li className="confirm fade-in" aria-label={w.confirm}>
-            <h2>{w.confirm}</h2>
             <Readback p={chat.pending} L={L} />
             {chat.quick_replies && (
               <div className="actions">

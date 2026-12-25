@@ -34,6 +34,7 @@ Day 1 and Day 2 are the next two days that can be booked: 1 to 3 days ahead, nev
 Chips are shortcuts only; typing always works. Label and sent text are the same, in the chat's language, so the customer's bubble shows exactly what they tapped. On the read-back the two buttons are yes, then change ("No, change it").
 
 ### Read-back (confirm) cards
+The agent's message asks the question; the card under it only lists the details and the two buttons, with no heading of its own (screen readers hear it named "Shall I confirm this?"), so the chat never asks twice.
 - Re-attempt: Day "Thu, 24 Dec", Time "Morning". Date computed by the server in IST.
 - Address: house/flat line, landmark, city, pincode. The city is the one written just before the pincode, else the shipment's. Unserviceable pincode: ask again, no read-back.
 - Prepaid: "We'll switch this to online payment. The courier will send a payment link." No amounts promised beyond the order's COD value.

@@ -172,6 +172,7 @@ function agentTurn(c: Conv, text: string) {
   const propose = (pending: Pending) => {
     c.pending = pending; c.state = "confirming"; c.draft = {};
     me.intent = pendingIntent(pending);
+    say(T(L, "confirmAsk")); // like the server: the message asks, the card answers
     c.quick_replies = yesNo(L);
     ev("PROPOSAL_MADE", me.intent);
   };
