@@ -45,6 +45,8 @@ export default function Start() {
                 <label className="option" key={r}><input type="radio" name="reason" checked={reason === r} onChange={() => setReason(r)} /><span>{REASONS[r]}</span></label>
               ))}
             </div>
+            {/* the courier's test system serves only a few pincodes; it publishes no list, these two were probed */}
+            <p className="quiet start-hint" aria-live="polite">{reason === "ADDRESS_ISSUE" ? <>The test courier only delivers to a few pincodes. Try <span className="measured" translate="no">560038</span> or <span className="measured" translate="no">600020</span>.</> : null}</p>
           </fieldset>
           <fieldset>
             <legend>Language</legend>

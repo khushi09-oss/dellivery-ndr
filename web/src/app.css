@@ -245,3 +245,6 @@ button, a, label, input, select { touch-action: manipulation; }
 .list-empty .linkish { color: var(--color-ink); text-decoration: underline; text-underline-offset: 3px; }
 /* each answer sizes to its words, so a short label never breaks onto two lines */
 .confirm .actions .btn { flex: 1 1 auto; }
+/* shown only for the address demo; empty takes no room */
+.start-hint { font-size: var(--text-sm); margin-top: var(--space-xs); }
+.start-hint:empty { margin: 0; }
