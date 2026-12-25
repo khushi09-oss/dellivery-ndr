@@ -20,8 +20,8 @@ Conversation states: `contacted` (first message sent, waiting), `collecting` (so
 
 ## Test hooks (exact contract from the brief; enabled only when `ENABLE_EVAL_API=true`, otherwise 404)
 
-- `POST /api/eval/conversations` `{"awb", "tms_api_key"}` → `{"conversation_id", "messages": [{"text"}]}` (planned, step C)
-- `POST /api/eval/conversations/{id}/messages` `{"text"}` → `{"messages": [{"text"}]}`, returned only after any TMS write-back finished (planned, step C)
+- `POST /api/eval/conversations` `{"awb", "tms_api_key"}` → `{"conversation_id", "messages": [{"text"}]}` (built)
+- `POST /api/eval/conversations/{id}/messages` `{"text"}` → `{"messages": [{"text"}]}`, returned only after any TMS write-back finished (built)
 
 ## Customer chat (no login; the conversation id is a random UUID, so the link is the secret)
 
