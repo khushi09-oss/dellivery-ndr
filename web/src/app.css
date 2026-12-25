@@ -81,7 +81,7 @@ legend { margin-bottom: var(--space-xs); font-weight: 500; }
 .confirm dl { margin: 0; padding: var(--space-xs) var(--space-sm); display: grid; grid-template-columns: auto 1fr; gap: var(--space-2xs) var(--space-sm); }
 .confirm dt { color: var(--color-muted); font-size: var(--text-sm); }
 .confirm dd { margin: 0; font-weight: 500; }
-.confirm .actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm) var(--space-sm); }
+.confirm .actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm) var(--space-sm); }
 .confirm--done { border-color: color-mix(in oklab, var(--color-ok) 50%, var(--color-rule)); }
 .confirm--done img { width: 84px; margin: var(--space-sm) auto 0; }
 .confirm--done h2 { color: var(--color-ok); border-bottom: 0; text-align: center; }
@@ -186,6 +186,10 @@ legend { margin-bottom: var(--space-xs); font-weight: 500; }
   .panes[data-open="true"] > .pane:first-child, .panes[data-open="false"] > .pane + .pane { display: none; }
   .pane + .pane { border-left: 0; }
   .convo-head, .ops-thread { padding-inline: var(--space-md); }
+  /* on a phone the take-over button gets its own row so the details keep the width */
+  .convo-head { flex-wrap: wrap; row-gap: var(--space-sm); }
+  .convo-head > div { flex-basis: 70%; }
+  .convo-head > div ~ .btn { margin-left: auto; }
   .banner { margin-inline: var(--space-md); }
   .ops-composer { padding-inline: var(--space-md); }
 }
@@ -239,3 +243,8 @@ button, a, label, input, select { touch-action: manipulation; }
 
 /* the way out of an empty desk must read as a link, not a muted aside */
 .list-empty .linkish { color: var(--color-ink); text-decoration: underline; text-underline-offset: 3px; }
+/* each answer sizes to its words, so a short label never breaks onto two lines */
+.confirm .actions .btn { flex: 1 1 auto; }
+/* shown only for the address demo; empty takes no room */
+.start-hint { font-size: var(--text-sm); margin-top: var(--space-xs); }
+.start-hint:empty { margin: 0; }

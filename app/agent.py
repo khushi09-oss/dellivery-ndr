@@ -4,7 +4,9 @@ Rules run on our server, so phone numbers and addresses never leave it. A model 
 rules cannot; its output will still be checked by code.
 """
 import re
-from datetime import date
+from datetime import date, datetime
+
+from app import slots
 
 LANGS = ("en", "hinglish", "hi", "ta")
 FROM_TMS = {"en": "en", "hi": "hi", "ta": "ta"}  # TMS preferred_language -> chat language
@@ -470,23 +472,43 @@ def reason_question(reason_code: str) -> str:
 BUTTONS = {
     "yes": {"en": "Yes, confirm", "hinglish": "Haan, confirm", "hi": "हाँ, सही है", "ta": "ஆம், சரி"},
     "change": {"en": "No, change it", "hinglish": "Nahi, badlo", "hi": "नहीं, बदलें", "ta": "இல்லை, மாற்று"},
-    "tmr_morning": {"en": "Tomorrow morning", "hinglish": "Kal subah", "hi": "कल सुबह", "ta": "நாளை காலை"},
-    "tmr_evening": {"en": "Tomorrow evening", "hinglish": "Kal shaam", "hi": "कल शाम", "ta": "நாளை மாலை"},
-    "day_after_morning": {"en": "Day after tomorrow, morning", "hinglish": "Parso subah", "hi": "परसों सुबह", "ta": "நாளை மறுநாள் காலை"},
     "pay_online": {"en": "Pay online", "hinglish": "Online pay", "hi": "ऑनलाइन भुगतान", "ta": "ஆன்லைனில் செலுத்து"},
     "return_it": {"en": "Return it", "hinglish": "Wapas bhej do", "hi": "वापस भेज दें", "ta": "திருப்பி அனுப்பு"},
 }
+# Day buttons name the next two days that can be booked (never a Sunday), so "1 morning" is the first such day.
+DAY_LABELS = {
+    1: {"en": "Tomorrow", "hinglish": "Kal", "hi": "कल", "ta": "நாளை"},
+    2: {"en": "Day after tomorrow", "hinglish": "Parso", "hi": "परसों", "ta": "நாளை மறுநாள்"},
+}
+WEEKDAY_LABELS = {  # for 3 days ahead; each name is in WEEKDAYS, so it parses back
+    "en": "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split(),
+    "hinglish": "Somvar Mangalvar Budhvar Guruvar Shukravar Shanivar Ravivar".split(),
+    "hi": "सोमवार मंगलवार बुधवार गुरुवार शुक्रवार शनिवार रविवार".split(),
+    "ta": "திங்கள் செவ்வாய் புதன் வியாழன் வெள்ளி சனி ஞாயிறு".split(),
+}
 FIRST_BUTTONS = {
-    "COD_NOT_READY": ["pay_online", "tmr_morning", "tmr_evening", "return_it"],
-    "CUSTOMER_REFUSED": ["tmr_morning", "tmr_evening", "return_it"],
+    "COD_NOT_READY": ["pay_online", "1 morning", "1 evening", "return_it"],
+    "CUSTOMER_REFUSED": ["1 morning", "1 evening", "return_it"],
 }
 
 
-def quick_replies(state: str, reason_code: str, lang: str, draft_type: str | None = None) -> list[dict] | None:
+def _day_button(key: str, lang: str, now: datetime) -> str:
+    nth, slot = key.split()
+    today = now.astimezone(slots.IST).date()
+    day = [d for d in slots.open_days(now) if d > today][int(nth) - 1]  # 1 to 3 days ahead hold at most one Sunday
+    offset = (day - today).days
+    name = DAY_LABELS[offset][lang] if offset in DAY_LABELS else WEEKDAY_LABELS[lang][day.weekday()]
+    return f"{name} {SLOT_NAMES[lang][slot]}"
+
+
+def quick_replies(state: str, reason_code: str, lang: str, draft_type: str | None = None,
+                  now: datetime | None = None) -> list[dict] | None:
     if state == "confirming":
         keys = ["yes", "change"]  # the UI relies on this order
     elif state in ("contacted", "collecting") and reason_code != "ADDRESS_ISSUE" and draft_type != "address":
-        keys = FIRST_BUTTONS.get(reason_code, ["tmr_morning", "tmr_evening", "day_after_morning"])
+        keys = FIRST_BUTTONS.get(reason_code, ["1 morning", "1 evening", "2 morning"])
     else:
         return None
-    return [{"label": BUTTONS[k][lang], "value": BUTTONS[k][lang]} for k in keys]
+    now = now or slots.now_ist()
+    labels = [BUTTONS[k][lang] if k in BUTTONS else _day_button(k, lang, now) for k in keys]
+    return [{"label": label, "value": label} for label in labels]

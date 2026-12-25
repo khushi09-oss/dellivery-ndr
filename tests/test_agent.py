@@ -1,8 +1,11 @@
 """Rule-based understanding of customer replies, in English, Hinglish, Hindi and Tamil."""
+from datetime import datetime, timedelta
+
 import pytest
 
 from app import agent
 from app.agent import detect_intent, detect_language, parse_address, parse_day_slot, yes_no
+from app.slots import IST, date_for, problem
 
 
 @pytest.mark.parametrize("text, want", [
@@ -159,12 +162,15 @@ def test_weekdays_and_clock_times(text, want):
 LANGS = ["en", "hinglish", "hi", "ta"]
 
 
-def meaning(text):
+WED_10AM = datetime(2026, 12, 23, 10, 0, tzinfo=IST)
+
+
+def meaning(text, today_weekday=WED_10AM.weekday()):
     """What the workflow will take a sent button to mean."""
     intent = agent.detect_intent(text)
     if intent:
         return intent
-    day, slot = parse_day_slot(text)
+    day, slot = parse_day_slot(text, today_weekday)
     if day is not None and slot:
         return f"day {day} {slot}"
     return agent.yes_no(text)
@@ -187,9 +193,21 @@ def test_confirming_buttons_are_yes_then_change(lang):
 ])
 def test_first_buttons_mean_what_they_say(lang, reason, want):
     for state in ("contacted", "collecting"):
-        replies = agent.quick_replies(state, reason, lang)
+        replies = agent.quick_replies(state, reason, lang, now=WED_10AM)
         assert [meaning(q["value"]) for q in replies] == want
         assert all(q["label"] == q["value"] for q in replies)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+@pytest.mark.parametrize("reason", ["CUSTOMER_NOT_REACHABLE", "COD_NOT_READY", "CUSTOMER_REFUSED"])
+def test_every_day_button_can_be_booked_on_every_day_of_the_week(lang, reason):
+    # A button the bot offers must never be refused: no Sundays (on Friday "day after" is Sunday, on Saturday "tomorrow" is).
+    for days in range(7):
+        now = WED_10AM + timedelta(days=days)
+        for q in agent.quick_replies("contacted", reason, lang, now=now):
+            day, slot = parse_day_slot(q["value"], now.weekday())
+            if day is not None:
+                assert slot and problem(date_for(day, now), slot, now) is None, (now.strftime("%a"), q["value"])
 
 
 def test_no_buttons_where_typing_is_needed_or_the_chat_is_over():

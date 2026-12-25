@@ -24,14 +24,17 @@ flowchart TD
 ### First message and chips per reason
 | Reason (TMS `reason_code`) | First message asks | Quick-reply chips |
 |---|---|---|
-| CUSTOMER_NOT_REACHABLE, FUTURE_DELIVERY_REQUESTED | When should we come again? | Tomorrow morning, Tomorrow evening, Day after tomorrow morning |
+| CUSTOMER_NOT_REACHABLE, FUTURE_DELIVERY_REQUESTED | When should we come again? | Day 1 morning, Day 1 evening, Day 2 morning |
 | ADDRESS_ISSUE | House no., landmark, 6-digit pincode | none; free text. Pincode checked before read-back |
-| COD_NOT_READY | Pay online instead, or pick a new day? | Pay online, Tomorrow morning, Tomorrow evening, Return it |
-| CUSTOMER_REFUSED | Do you still want this order? | Tomorrow morning, Tomorrow evening, Return it |
+| COD_NOT_READY | Pay online instead, or pick a new day? | Pay online, Day 1 morning, Day 1 evening, Return it |
+| CUSTOMER_REFUSED | Do you still want this order? | Day 1 morning, Day 1 evening, Return it |
+
+Day 1 and Day 2 are the next two days that can be booked: 1 to 3 days ahead, never a Sunday. Each is named "Tomorrow", "Day after tomorrow" or, 3 days ahead, the weekday, in the chat's language (Kal / Parso / Somvar, कल / परसों / सोमवार, நாளை / நாளை மறுநாள் / திங்கள்). On a Friday: Tomorrow morning, Tomorrow evening, Monday morning. On a Saturday: Day after tomorrow morning, Day after tomorrow evening, Tuesday morning. A typed Sunday gets "we don't deliver on Sundays" and the chips again.
 
 Chips are shortcuts only; typing always works. Label and sent text are the same, in the chat's language, so the customer's bubble shows exactly what they tapped. On the read-back the two buttons are yes, then change ("No, change it").
 
 ### Read-back (confirm) cards
+The agent's message asks the question; the card under it only lists the details and the two buttons, with no heading of its own (screen readers hear it named "Shall I confirm this?"), so the chat never asks twice.
 - Re-attempt: Day "Thu, 24 Dec", Time "Morning". Date computed by the server in IST.
 - Address: house/flat line, landmark, city, pincode. The city is the one written just before the pincode, else the shipment's. Unserviceable pincode: ask again, no read-back.
 - Prepaid: "We'll switch this to online payment. The courier will send a payment link." No amounts promised beyond the order's COD value.
