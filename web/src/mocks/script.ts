@@ -49,9 +49,8 @@ const LINES: Record<string, Record<Lang, string>> = {
   today: { en: "Today", hinglish: "Aaj", hi: "आज", ta: "இன்று" },
   tomorrow: { en: "Tomorrow", hinglish: "Kal", hi: "कल", ta: "நாளை" },
   dayAfter: { en: "Day after", hinglish: "Parso", hi: "परसों", ta: "நாளை மறுநாள்" },
-  tmrMorning: { en: "Tomorrow morning", hinglish: "Kal subah", hi: "कल सुबह", ta: "நாளை காலை" },
-  tmrEvening: { en: "Tomorrow evening", hinglish: "Kal shaam", hi: "कल शाम", ta: "நாளை மாலை" },
-  dayAfterMorning: { en: "Day after tomorrow, morning", hinglish: "Parso subah", hi: "परसों सुबह", ta: "நாளை மறுநாள் காலை" },
+  dayAfterTmr: { en: "Day after tomorrow", hinglish: "Parso", hi: "परसों", ta: "நாளை மறுநாள்" },
+  noSunday: { en: "We don’t deliver on Sundays. Please pick another day.", hinglish: "Sunday ko delivery nahi hoti. Koi aur din chunein.", hi: "रविवार को डिलीवरी नहीं होती। कोई और दिन चुनें।", ta: "ஞாயிறு அன்று டெலிவரி இல்லை. வேறு நாளைத் தேர்வு செய்யுங்கள்." },
   payOnline: { en: "Pay online", hinglish: "Online pay", hi: "ऑनलाइन भुगतान", ta: "ஆன்லைனில் செலுத்து" },
   returnIt: { en: "Return it", hinglish: "Wapas bhej do", hi: "वापस भेज दें", ta: "திருப்பி அனுப்பு" },
   doneReattempt: { en: "Done. We’ll come on {date}, {slot}. Please keep {cod} cash ready.", hinglish: "Ho gaya. {date}, {slot} aayenge. {cod} cash ready rakhiyega.", hi: "हो गया। {date}, {slot} आएँगे। {cod} नकद तैयार रखें।", ta: "முடிந்தது. {date}, {slot} வருவோம். {cod} பணம் தயாராக வைத்திருங்கள்." },
@@ -64,22 +63,41 @@ export const T = (L: Lang, key: string, vars: Record<string, string> = {}) =>
   Object.entries(vars).reduce((s, [k, v]) => s.replace(`{${k}}`, v), LINES[key]?.[L] ?? LINES[key]?.en ?? key);
 
 const q = (L: Lang, key: string): QuickReply => ({ label: T(L, key), value: T(L, key) });
+const qt = (text: string): QuickReply => ({ label: text, value: text });
 export const yesNo = (L: Lang) => [q(L, "yes"), q(L, "change")];
-export function chips(L: Lang, reason: ReasonCode): QuickReply[] | null {
+
+/** Today in IST plus n days, as YYYY-MM-DD. `now` is only moved by the check. */
+const ist = (n: number, now = Date.now()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(now + n * 86_400_000));
+export const weekday = (ymd: string) => new Date(`${ymd}T00:00:00Z`).getUTCDay();
+const WEEKDAYS: Record<Lang, string[]> = {
+  en: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+  hinglish: ["Ravivar", "Somvar", "Mangalvar", "Budhvar", "Guruvar", "Shukravar", "Shanivar"],
+  hi: ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"],
+  ta: ["ஞாயிறு", "திங்கள்", "செவ்வாய்", "புதன்", "வியாழன்", "வெள்ளி", "சனி"],
+};
+/** Like the server: the next 2 days that can be booked, 1 to 3 days ahead, never a Sunday. */
+export const bookable = (now = Date.now()) => [1, 2, 3].filter((n) => weekday(ist(n, now)) !== 0).slice(0, 2);
+const dayWord = (L: Lang, n: number, now = Date.now()) => n === 1 ? T(L, "tomorrow") : n === 2 ? T(L, "dayAfterTmr") : WEEKDAYS[L][weekday(ist(n, now))];
+export const dayChips = (L: Lang, now = Date.now()) => bookable(now).map((n) => qt(dayWord(L, n, now)));
+
+export function chips(L: Lang, reason: ReasonCode, now = Date.now()): QuickReply[] | null {
   if (reason === "ADDRESS_ISSUE") return null;
-  if (reason === "COD_NOT_READY") return [q(L, "payOnline"), q(L, "tmrMorning"), q(L, "tmrEvening"), q(L, "returnIt")];
-  const days = [q(L, "tmrMorning"), q(L, "tmrEvening"), q(L, "dayAfterMorning")];
+  const [d1, d2] = bookable(now).map((n) => dayWord(L, n, now));
+  const at = (day: string, slot: "morning" | "evening") => qt(`${day} ${T(L, slot).toLowerCase()}`);
+  if (reason === "COD_NOT_READY") return [q(L, "payOnline"), at(d1, "morning"), at(d1, "evening"), q(L, "returnIt")];
+  const days = [at(d1, "morning"), at(d1, "evening"), at(d2, "morning")];
   return reason === "CUSTOMER_REFUSED" ? [...days.slice(0, 2), q(L, "returnIt")] : days;
 }
 
-/** Today in IST plus n days, as YYYY-MM-DD. */
-const ist = (n: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(Date.now() + n * 86_400_000));
 const has = (t: string, words: string[]) => words.some((w) => t.includes(w));
 
-export function parse(raw: string) {
+export function parse(raw: string, now = Date.now()) {
   const t = raw.toLowerCase().replace(/[.,!?।]/g, " ").replace(/\s+/g, " ").trim();
   const pin = raw.match(/(?<!\d)\d{6}(?!\d)/)?.[0];
   const dayAfter = has(t, ["day after", "parso", "parson", "परसों", "நாளை மறுநாள்", "மறுநாள்"]);
+  // a weekday name means its next date, 1 to 7 days ahead
+  const wd = [0, 1, 2, 3, 4, 5, 6].find((d) => (["en", "hinglish", "hi", "ta"] as const).some((L) => t.includes(WEEKDAYS[L][d].toLowerCase())));
+  const named = wd === undefined ? undefined : ist([1, 2, 3, 4, 5, 6, 7].find((n) => weekday(ist(n, now)) === wd)!, now);
   return {
     stop: /^(stop|unsubscribe|band karo|रोकें|बंद करो|நிறுத்து)$/.test(t),
     // \b only knows ASCII letters, so Hindi and Tamil words are matched by prefix
@@ -88,8 +106,7 @@ export function parse(raw: string) {
     newDay: has(t, ["pick a new day", "new day", "naya din", "नया दिन", "புதிய நாள்"]),
     prepaid: has(t, ["pay online", "online", "prepaid", "upi", "ऑनलाइन", "ஆன்லைன", "செலுத்து"]),
     rto: has(t, ["return", "wapas", "वापस", "திருப்பி", "cancel", "don't want", "nahi chahiye", "नहीं चाहिए", "வேண்டாம்"]),
-    date: dayAfter ? ist(2) : has(t, ["tomorrow", "tmrw", "kal", "कल", "நாளை"]) ? ist(1) : has(t, ["today", "aaj", "आज", "இன்று"]) ? ist(0) : undefined,
-    slot: has(t, ["morning", "subah", "सुबह", "காலை"]) ? ("morning" as const)
+    date: named ?? (dayAfter ? ist(2, now) : has(t, ["tomorrow", "tmrw", "kal", "कल", "நாளை"]) ? ist(1, now) : has(t, ["today", "aaj", "आज", "இன்று"]) ? ist(0, now) : undefined),    slot: has(t, ["morning", "subah", "सुबह", "காலை"]) ? ("morning" as const)
       : has(t, ["afternoon", "dopahar", "दोपहर", "மதியம்"]) ? ("afternoon" as const)
       : has(t, ["evening", "shaam", "sham", "शाम", "மாலை", "night", "raat", "रात"]) ? ("evening" as const) : undefined,
     pincode: pin,

@@ -1,7 +1,7 @@
 // An in-browser stand-in for the API in docs/api.md, for `npm run dev:mock` until the backend serves it.
 // Sample people and parcels only. The store lives in localStorage so the chat and the console share it across tabs.
 import type { Detail, Lang, ListItem, Message, Pending, QuickReply, ReasonCode, State, TimelineEvent } from "../api";
-import { T, OPENERS, chips, yesNo, parse, pendingIntent, doneText } from "./script";
+import { T, OPENERS, chips, dayChips, weekday, yesNo, parse, pendingIntent, doneText } from "./script";
 
 interface Conv extends Detail {
   brand: string;
@@ -187,7 +187,11 @@ function agentTurn(c: Conv, text: string) {
   }
   if (p.newDay && !p.date) {
     me.intent = "Wants a new day"; c.state = "collecting";
-    say(T(L, "askDay")); c.quick_replies = (["today", "tomorrow", "dayAfter"] as const).map((d) => ({ label: T(L, d), value: T(L, d) })); return;
+    say(T(L, "askDay")); c.quick_replies = dayChips(L); return;
+  }
+  if (p.date && weekday(p.date) === 0) {
+    me.intent = "Asked for a Sunday"; c.state = "collecting";
+    say(T(L, "noSunday")); c.quick_replies = chips(L, c.shipment.reason_code); return;
   }
   if (p.date) c.draft.date = p.date;
   if (p.slot) c.draft.slot = p.slot;
@@ -198,7 +202,7 @@ function agentTurn(c: Conv, text: string) {
   }
   if (c.draft.slot) {
     me.intent = "Re-attempt: time given, day not given"; c.state = "collecting";
-    say(T(L, "askDay")); c.quick_replies = (["today", "tomorrow", "dayAfter"] as const).map((d) => ({ label: T(L, d), value: T(L, d) })); return;
+    say(T(L, "askDay")); c.quick_replies = dayChips(L); return;
   }
   me.intent = "Unclear"; c.state = "collecting";
   say(T(L, "unclear")); c.quick_replies = chips(L, c.shipment.reason_code);
