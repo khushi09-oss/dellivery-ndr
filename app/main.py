@@ -207,9 +207,10 @@ def ops_message(conversation_id: str, body: CustomerMessage):
 
 @app.post("/api/jobs/run")
 def run_jobs(authorization: str = Header("")):
-    # Called every 5 minutes by .github/workflows/jobs.yml with the JOB_SECRET it shares with this app.
-    secret = os.environ.get("JOB_SECRET", "")
-    if not secret or not hmac.compare_digest(authorization.encode(), f"Bearer {secret}".encode()):
+    # Two timers call this: Vercel Schedules (vercel.json) sends CRON_SECRET,
+    # .github/workflows/jobs.yml sends JOB_SECRET. An unset or empty secret lets nobody in.
+    secrets = [s for s in (os.environ.get("JOB_SECRET"), os.environ.get("CRON_SECRET")) if s]
+    if not any(hmac.compare_digest(authorization.encode(), f"Bearer {s}".encode()) for s in secrets):
         raise HTTPException(401, "Unauthorized")
     return jobs.run() or {"skipped": "another run is still going"}
 

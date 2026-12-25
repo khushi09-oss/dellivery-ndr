@@ -187,8 +187,20 @@ def test_job_address_needs_the_job_password(sandbox, monkeypatch):
     assert r.status_code == 200 and set(r.json()) == {"started", "reminded", "opt_outs_retried"}
 
 
+def test_job_address_also_lets_in_the_vercel_timer(sandbox, monkeypatch):
+    # Vercel Schedules sends "Bearer <CRON_SECRET>"; the GitHub timer keeps using JOB_SECRET.
+    monkeypatch.setenv("JOB_SECRET", "github-s3cret")
+    monkeypatch.setenv("CRON_SECRET", "vercel-s3cret")
+    assert client.post("/api/jobs/run", headers={"authorization": "Bearer vercel-s3cret"}).status_code == 200
+    assert client.post("/api/jobs/run", headers={"authorization": "Bearer github-s3cret"}).status_code == 200
+    assert client.post("/api/jobs/run", headers={"authorization": "Bearer wrong"}).status_code == 401
+
+
 def test_job_address_is_closed_when_no_password_is_set(sandbox, monkeypatch):
     monkeypatch.delenv("JOB_SECRET", raising=False)
+    monkeypatch.delenv("CRON_SECRET", raising=False)
+    assert client.post("/api/jobs/run", headers={"authorization": "Bearer "}).status_code == 401
+    monkeypatch.setenv("CRON_SECRET", "")
     assert client.post("/api/jobs/run", headers={"authorization": "Bearer "}).status_code == 401
 
 

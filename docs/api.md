@@ -70,6 +70,6 @@ Every error response is `{"error": {"code", "message"}}`, e.g. 401 `UNAUTHORIZED
 The frontend builds from `web/` with `npm run build` into `web/dist`. `vercel.json` (backend-owned) sends `/api/*` to FastAPI and every other path to `web/dist/index.html` (SPA fallback for `/`, `/chat/*`, `/console`).
 
 ## Jobs (built)
-- `POST /api/jobs/run` with `Authorization: Bearer <JOB_SECRET>` → `{reminded, opt_outs_retried, started}`, or `{skipped}` if a run is still going. 401 if the header is wrong or `JOB_SECRET` is not set. Called every 5 minutes by `.github/workflows/jobs.yml`; safe to call again at any time.
+- `POST /api/jobs/run` with `Authorization: Bearer <JOB_SECRET>` or `Bearer <CRON_SECRET>` → `{reminded, opt_outs_retried, started}`, or `{skipped}` if a run is still going. 401 if the header matches neither (an unset secret matches nothing). Called by two timers: Vercel Schedules every 15 minutes (`vercel.json`, sends `CRON_SECRET`) and `.github/workflows/jobs.yml` (every 5 minutes on paper, `JOB_SECRET`); safe to call again at any time.
 - Reminder: one per chat, when the agent spoke last and 2 hours passed (states contacted, collecting, confirming; all sources). Timeline event `REMINDER_SENT`.
 - New chats: NDRs in the TMS feed whose failed attempt is under 24 hours old and that have no chat yet, as `source: "live"`.
