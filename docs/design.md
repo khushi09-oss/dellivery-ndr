@@ -69,14 +69,14 @@ Never log tms_api_key.
 ## Deploy (Vercel + Neon, free tiers)
 One Vercel project from this repo. `vercel.json` builds `web/` (`npm ci && npm run build`); FastAPI (`app/main.py`) serves `web/dist` with `app.frontend(..., fallback="index.html")`, which Vercel puts on its CDN. Page links like `/chat/<id>` get `index.html`; unknown `/api/*` paths stay JSON 404s. Function region `sin1`, next to the Neon database (Singapore); `maxDuration` 300 s (Hobby maximum).
 Database: Neon (free, `sin1`), created through the Vercel Marketplace, which sets `DATABASE_URL` (pooled) on the project; psycopg prepared statements are off (`prepare_threshold=None`), because the pooler shares server connections. Tables are created by running `python -m app.db` once with the Neon address; schema changes only add, so a rollback to an older deploy loses no data.
-Settings on Vercel (stored as sensitive, not readable back): `TMS_BASE_URL`, `TMS_API_KEY`, `APP_SECRET` (new, not the local one), `OPS_PASSWORD`, `ENABLE_EVAL_API=true` (the graders call the test hooks on the live link), `SUPPORT_CONTACT`.
+Settings on Vercel (stored as sensitive, not readable back): `TMS_BASE_URL`, `TMS_API_KEY`, `APP_SECRET` (new, not the local one), `OPS_PASSWORD`, `ENABLE_EVAL_API=true` (the graders call the test hooks on the live link), `SUPPORT_CONTACT`, `JOB_SECRET` (also a GitHub repo secret, for the GitHub timer), `CRON_SECRET` (production only, sent by Vercel Schedules).
 
 ## Known risks (accepted for the pilot)
 - The eval hooks are unauthenticated by contract and not rate limited (limiting them could break grading); inputs are size- and format-checked.
 - Customer messages (which may include addresses) have no retention limit yet.
 - Ops login has no rate limit: the passcode is shown on the public demo page on purpose, so guessing gains nothing. Rotate `OPS_PASSWORD` to end every session.
-- If the TMS opt-out write fails, the customer is still never messaged again; the job resends it every 5 minutes with the same key (20 a run) until the TMS answers.
-- The timer is GitHub Actions (free, every 5 minutes). GitHub may start runs late, which eats into the 30-minute first-contact target; GitHub also pauses schedules after 60 days without repo activity.
+- If the TMS opt-out write fails, the customer is still never messaged again; the job resends it on every run with the same key (20 a run) until the TMS answers.
+- Two timers call the job. Vercel Schedules (beta) runs it every 15 minutes, up to 15 minutes late on the free plan. GitHub Actions asks for every 5 minutes, but on 24-25 Dec it actually ran only every 4-7 hours, and it pauses schedules after 60 days without repo activity, so it is only a backup. Two timers are safe: one run at a time (advisory lock) and nothing is done twice. Worst case, first contact comes about 30 minutes after an NDR appears.
 - Failed deliveries older than 24 hours are never contacted by the job (the sandbox backlog from 16-20 Dec is left alone).
 - Reminders go out at any hour. "No reply" is worked out when the console asks, so there is no HANDED_TO_OPS event for it.
 - No dependency vulnerability scan yet (`pip-audit` is not installed).

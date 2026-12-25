@@ -1,4 +1,4 @@
-"""The job a timer runs every 5 minutes (POST /api/jobs/run): remind, retry opt-outs, start chats for new NDRs."""
+"""The job the timers run (POST /api/jobs/run; Vercel every 15 min, GitHub as backup): remind, retry opt-outs, start chats for new NDRs."""
 import math
 import os
 import time

@@ -7,5 +7,11 @@
       "maxDuration": 300,
       "excludeFiles": "{tests/**,web/node_modules/**,web/src/**}"
     }
+  },
+  "schedules": {
+    "jobs": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/jobs/run"
+    }
   }
 }
