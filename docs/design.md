@@ -15,9 +15,9 @@ Checked in this order, in en/hinglish/hi/ta, before any model call:
 1. STOP (a bare "stop", or phrases like "stop messaging", "message mat bhejo"): opt out at once, one acknowledgement, never message that phone again. Works in every state except an already closed or human-handled chat.
 2. Abuse: close politely with `SUPPORT_CONTACT` (env, a neutral default; we never invent a contact). Not if the same message also gives a day, slot or pincode: then the answer is handled instead.
 3. Discount, refund or free delivery: no promise; offer a re-attempt or a return. No write.
-4. Return to brand (RTO) or switch to prepaid: proposed, then written after one yes. Saying it again counts as the yes.
+4. Return to brand (RTO) or switch to prepaid: proposed, then written after one yes. Saying it again counts as the yes. Not when negated: "don't cancel", "not online", "online nahi".
 5. Address (house number, landmark, pincode): a 5 or 7 digit pincode is refused; a 6 digit one is checked with /v1/pincodes before the proposal. The city is read when it is written just before the pincode ("Chennai 600020"), otherwise it is the shipment's city; the read-back always shows it, so the customer confirms exactly what is written.
-6. Day and slot, including weekday names and clock times ("6 pm", "10 baje").
+6. Day and slot, including weekday names and clock times ("6 pm", "10 baje"). A day or slot said with a negation next to it is skipped: "not tomorrow, thursday", "kal nahi, parso", "busy till wednesday", "can't do today or tomorrow"; if none is left, the question is asked again.
 7. Otherwise: steer back to the delivery with the question for this failure reason.
 Every write still needs the customer's yes on a proposal shown with the exact details, except opt-out.
 The reply language follows the customer, except that an address-like message (pincode, landmark or house word) never switches a chat to English or Hinglish: addresses are typed in Latin letters whatever the customer speaks. A Hindi or Tamil script always switches.
@@ -83,7 +83,7 @@ Releases: every pull request gets a Vercel Preview, and `.github/workflows/test.
 - No dependency vulnerability scan yet (`pip-audit` is not installed).
 - The demo is public: anyone can create up to 200 sandbox conversations a day, and anyone with the (public) ops passcode can see chat links and type into demo chats. Sandbox data only. A chat takes at most 60 customer messages.
 - Demo conversations ignore earlier opt-outs, because the sandbox gives every created NDR the same phone number (probed 23 Dec 2026).
-- Reply rules are keyword lists. The 300 samples score 300/300 in `scripts/eval_samples.py` against the fake TMS, but the graders will use other wording; the model fallback is meant for what the rules miss.
+- Reply rules are keyword lists. The 300 samples score 300/300 in `scripts/eval_samples.py` against the fake TMS, and our own 35 messy messages (`scripts/messy_cases.jsonl`) score 34/35, but the graders will use other wording; the model fallback is meant for what the rules miss. Negation is read only next to the word (3 words before, 4 after, same clause), so a far-away "not" can still be missed; every proposal is read back for a yes first.
 - Any `/api/*` path without a route answers 404, including a wrong method on a real path (not 405).
 - If the TMS rejects an address for a reason other than the pincode, the customer is still asked to recheck the pincode.
 

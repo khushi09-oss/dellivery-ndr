@@ -157,6 +157,67 @@ def test_weekdays_and_clock_times(text, want):
     assert parse_day_slot(text, today_weekday=MONDAY) == want
 
 
+
+@pytest.mark.parametrize("text, want", [
+    # A day said with "not", "busy", "till" or their Hindi/Tamil words is not the day the customer wants.
+    ("not tomorrow, i'm out. thursday morning works", (3, "morning")),
+    ("busy tomorrow, come wednesday evening", (2, "evening")),
+    ("travelling till wednesday, deliver on thursday afternoon", (3, "afternoon")),
+    ("can you come tomorrow, not today", (1, None)),
+    ("kal nahi ho payega, budhwar shaam aa jao", (2, "evening")),
+    ("कल मैं घर पर नहीं रहूँगा, गुरुवार शाम को भेज दीजिए", (3, "evening")),
+    ("நாளை வேண்டாம், புதன்கிழமை மாலை வாங்க", (2, "evening")),
+    ("not in the morning, evening please", (None, "evening")),
+    ("don't come today", (None, None)),          # nothing left to book: ask
+    ("can't do today or tomorrow. wednesday evening?", (2, "evening")),  # "not" covers both days in the list
+    ("aaj ya kal nahi, parso subah", (2, "morning")),
+    ("today and tomorrow are both fine", (0, None)),
+    ("no, tomorrow evening", (1, "evening")),    # a leading "no" answers the question, it does not cancel the day
+    ("tomorrow evening is fine, no problem", (1, "evening")),
+    # Short forms and other spellings
+    ("tmrw evng pls", (1, "evening")),
+    ("tmrw mrng", (1, "morning")),
+    ("budhwar dopahar mein bhej dena", (2, "afternoon")),
+    ("guruwar ko subah", (3, "morning")),
+])
+def test_days_said_with_not_and_other_spellings(text, want):
+    assert parse_day_slot(text, today_weekday=MONDAY) == want
+
+
+@pytest.mark.parametrize("text, want", [
+    ("don't cancel! please send it again tomorrow", None),
+    ("please do not cancel it", None),
+    ("I'll keep cash ready, not online", None),
+    ("online nahi, cash dunga", None),
+    ("ऑनलाइन नहीं, कैश दूँगा", None),
+    ("I don't want it", "rto"),                   # the "not" here is part of the phrase
+    ("mujhe nahi chahiye, wapas bhej do", "rto"),
+    ("cancel it, I don't need it", "rto"),
+    ("cash nahi hai online kar dunga", "prepaid"),  # the "nahi" belongs to the cash, not to online
+    ("no cash with me, send payment link", "prepaid"),
+    ("pls dont message me anymore", "opt_out"),
+    ("do not message me again", "opt_out"),
+    ("no more messages please", "opt_out"),
+    ("mujhe link bhej do main abhi pay kar deti hoon", "prepaid"),
+    ("send me the payment link", "prepaid"),
+])
+def test_choices_said_with_not_and_more_phrasings(text, want):
+    assert detect_intent(text) == want
+
+
+@pytest.mark.parametrize("text, want", [
+    ("it's flat 7, rose villa, mg road. landmark opposite the petrol pump. pin 560038",
+     {"line1": "flat 7, rose villa, mg road", "landmark": "the petrol pump", "pincode": "560038"}),
+    ("ghar no 22, gali 3, landmark mandir ke paas, 600020",
+     {"line1": "ghar no 22, gali 3", "landmark": "mandir", "pincode": "600020"}),
+    ("The house number was missing. It is Flat 9, Lake View Road, near the bakery, 560038",
+     {"line1": "Flat 9, Lake View Road", "landmark": "the bakery", "pincode": "560038"}),
+    ("ghar ka number nahi tha. ghar 41, gali 6, 600020",
+     {"line1": "ghar 41, gali 6", "landmark": None, "pincode": "600020"}),
+])
+def test_address_keeps_every_part_of_the_street(text, want):
+    assert parse_address(text) == {"city": None} | want
+
 # Quick replies: every button, in every language, must mean what it says when sent as the customer's text.
 
 LANGS = ["en", "hinglish", "hi", "ta"]

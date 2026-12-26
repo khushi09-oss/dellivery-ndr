@@ -18,9 +18,9 @@ DAY_WORDS = [
     (0, ["today", "aaj", "आज", "இன்று"]),
 ]
 SLOT_WORDS = {
-    "morning": ["morning", "subah", "subha", "सुबह", "காலை"],
-    "afternoon": ["afternoon", "dopahar", "dopehar", "दोपहर", "மதியம்"],
-    "evening": ["evening", "shaam", "sham", "शाम", "மாலை"],
+    "morning": ["morning", "mrng", "morn", "subah", "subha", "सुबह", "காலை"],
+    "afternoon": ["afternoon", "noon", "dopahar", "dopehar", "दोपहर", "மதியம்"],
+    "evening": ["evening", "evng", "evning", "shaam", "sham", "शाम", "மாலை"],
 }
 YES = ["yes", "yeah", "yep", "yup", "sure", "go ahead", "please do", "haan", "han", "ha", "haa", "ok", "okay", "correct",
        "sahi", "theek", "confirm", "bilkul", "हाँ", "हां", "सही", "ठीक", "बिल्कुल", "ஆம்", "ஆமா", "சரி", "👍", "👌", "✅"]
@@ -37,14 +37,23 @@ def _has(text: str, word: str) -> bool:
 
 
 WEEKDAYS = [
-    ["monday", "mon", "somvar", "सोमवार", "திங்கள்"],
-    ["tuesday", "tue", "tues", "mangalvar", "मंगलवार", "செவ்வாய்"],
-    ["wednesday", "wed", "budhvar", "बुधवार", "புதன்"],
-    ["thursday", "thu", "thurs", "guruvar", "veervar", "गुरुवार", "வியாழன்"],
-    ["friday", "fri", "shukravar", "शुक्रवार", "வெள்ளி"],
-    ["saturday", "sat", "shanivar", "शनिवार", "சனி"],
-    ["sunday", "sun", "ravivar", "itwar", "रविवार", "ஞாயிறு"],
+    ["monday", "mon", "somvar", "somwar", "सोमवार", "திங்கள்"],
+    ["tuesday", "tue", "tues", "mangalvar", "mangalwar", "मंगलवार", "செவ்வாய்"],
+    ["wednesday", "wed", "budhvar", "budhwar", "बुधवार", "புதன்"],
+    ["thursday", "thu", "thurs", "guruvar", "guruwar", "veervar", "veerwar", "गुरुवार", "வியாழன்"],
+    ["friday", "fri", "shukravar", "shukrawar", "शुक्रवार", "வெள்ளி"],
+    ["saturday", "sat", "shanivar", "shaniwar", "शनिवार", "சனி"],
+    ["sunday", "sun", "ravivar", "raviwar", "itwar", "रविवार", "ஞாயிறு"],
 ]
+# "not tomorrow", "don't cancel", "kal nahi", "ऑनलाइन नहीं", "நாளை வேண்டாம்": the word next to these is not what is wanted.
+# English and "mat" come before the word they cancel; Hindi, Hinglish and Tamil negations usually come after it.
+NOT_BEFORE = ["not", "don't", "dont", "do not", "never", "can't", "cant", "cannot", "won't", "wont", "mat", "मत"]
+NOT_AFTER = ["nahi", "nahin", "mat", "नहीं", "नही", "मत", "வேண்டாம்", "இல்லை", "முடியாது"]
+# A day can also be ruled out by being busy or away until then: "busy tomorrow", "travelling till wednesday".
+DAY_NOT_BEFORE = NOT_BEFORE + ["busy", "till", "until", "upto", "except", "no one", "nobody"]
+DAY_NOT_AFTER = NOT_AFTER + ["busy", "tak", "तक", "வரை"]
+CLAUSE_END = re.compile(r"[,.;!?।]")
+LIST_JOIN = {"or", "and", "nor", "ya", "aur", "या", "और", "அல்லது"}
 # "6 pm", "2:30pm", "10 baje", "2 बजे". Only with am/pm/baje, so house numbers and pincodes are never read as times.
 CLOCK = re.compile(r"(?<![\d:])(\d{1,2})(?::\d{2})?\s*(a\.?m\.?|p\.?m\.?|baje|बजे)")
 
@@ -59,15 +68,49 @@ def _slot_for_clock(t: str) -> str | None:
     return "morning" if 6 <= hour < 12 else "afternoon" if 12 <= hour < 16 else "evening" if 16 <= hour < 21 else None
 
 
+def _find_all(text: str, word: str):
+    if word.isascii():
+        return re.finditer(rf"\b{re.escape(word)}\b", text)
+    return re.finditer(re.escape(word), text)
+
+
+def _said_with_not(text: str, start: int, end: int, before: list[str], after: list[str]) -> bool:
+    """Is the word at text[start:end] cancelled by a negation close to it, in the same clause?"""
+    left = " ".join(CLAUSE_END.split(text[:start])[-1].split()[-3:])
+    right = " ".join(CLAUSE_END.split(text[end:])[0].split()[:4])
+    return any(_has(left, w) for w in before) or any(_has(right, w) for w in after)
+
+
+def _first_wanted(text: str, groups) -> object | None:
+    """The value of the first mention, by position, that is not said with "not". Longer phrases are taken first,
+    so "day after tomorrow" is not also read as "tomorrow"."""
+    found, taken = [], []
+    for value, words in groups:
+        for word in sorted(words, key=len, reverse=True):
+            for m in _find_all(text, word):
+                if not any(s < m.end() and m.start() < e for s, e in taken):
+                    taken.append((m.start(), m.end()))
+                    found.append((m.start(), m.end(), value))
+    prev_end, prev_not = None, False
+    for s, e, v in sorted(found, key=lambda f: f[0]):
+        joined = prev_end is not None and text[prev_end:s].strip() in LIST_JOIN  # "can't do today or tomorrow"
+        prev_end, prev_not = e, (joined and prev_not) or _said_with_not(text, s, e, DAY_NOT_BEFORE, DAY_NOT_AFTER)
+        if not prev_not:
+            return v
+    return None
+
+
 def parse_day_slot(text: str, today_weekday: int | None = None) -> tuple[int | None, str | None]:
-    """Day as an offset from today (0 = today) and slot, each None if not mentioned."""
+    """Day as an offset from today (0 = today) and slot, each None if not mentioned (or only said with "not")."""
     t = text.lower()
-    day = next((offset for offset, words in DAY_WORDS if any(_has(t, w) for w in words)), None)
-    if day is None and today_weekday is not None:
-        named = next((wd for wd, words in enumerate(WEEKDAYS) if any(_has(t, w) for w in words)), None)
-        if named is not None:
-            day = (named - today_weekday) % 7 or 7  # "Monday" on a Monday means next week
-    slot = next((s for s, words in SLOT_WORDS.items() if any(_has(t, w) for w in words)), None)
+    groups = [(("offset", o), words) for o, words in DAY_WORDS]
+    if today_weekday is not None:
+        groups += [(("weekday", wd), words) for wd, words in enumerate(WEEKDAYS)]
+    day = _first_wanted(t, groups)
+    if day is not None:
+        kind, n = day
+        day = n if kind == "offset" else (n - today_weekday) % 7 or 7  # "Monday" on a Monday means next week
+    slot = _first_wanted(t, list(SLOT_WORDS.items()))
     return day, slot or _slot_for_clock(t)
 
 
@@ -242,6 +285,8 @@ def opener(reason_code: str, lang: str, name: str, brand: str) -> str:
 INTENTS = [
     ("opt_out", [r"^\W*stop\W*$", r"^\W*unsubscribe\W*$", "stop messag", "stop send", "stop text", "stop contact",
                  "stop bhej", "bhejna band", "band karo", "opt out", "message mat", "msg mat",
+                 "don't message me", "dont message me", "do not message me", "don't text me", "dont text me",
+                 "do not text me", "don't contact me", "dont contact me", "do not contact me", "no more message",
                  "मैसेज मत", "संदेश मत", "मैसेज बंद", "செய்தி அனுப்ப வேண்டாம்", "நிறுத்துங்கள்", "நிறுத்து"]),
     ("abuse", ["idiot", "stupid", "useless", "worst", "go to hell", "nonsense", "bloody", "shut up", "rubbish",
                "wasting my time", "pagal", "bekaar", "bakwas", "dimaag mat", "ullu", "gadha", "kamina",
@@ -256,28 +301,40 @@ INTENTS = [
              "नहीं चाहिए", "ऑर्डर नहीं किया", "रद्द", "वापस ले", "वापस भेज",
              "ஆர்டர் செய்யவில்லை", "ரத்து", "இனி வேண்டாம்", "எனக்கு வேண்டாம்", "இது வேண்டாம்", "திருப்பி அனுப்"]),
     ("prepaid", ["online", "upi", "prepaid", "pay now", "payment link", "pay link", "gpay", "google pay", "paytm",
-                 "phonepe", "ऑनलाइन", "यूपीआई", "ஆன்லைன", "யுபிஐ"]),  # Tamil stem: a suffix replaces the final ்
+                 "phonepe", "link bhej", "send link", "send me the link", "send the link",
+                 "ऑनलाइन", "यूपीआई", "लिंक भेज", "ஆன்லைன", "யுபிஐ", "லிங்க் அனுப்ப"]),  # Tamil stem: a suffix replaces the final ்
 ]
 
 
-def _matches(text: str, phrase: str) -> bool:
+def _search(text: str, phrase: str) -> re.Match | None:
     if phrase.startswith("^") or "\\" in phrase:  # a regular expression
-        return re.search(phrase, text) is not None
+        return re.search(phrase, text)
     if phrase.isascii():  # from the start of a word: "stop messag" matches "stop messaging"
-        return re.search(rf"\b{re.escape(phrase)}", text) is not None
-    return phrase in text
+        return re.search(rf"\b{re.escape(phrase)}", text)
+    return re.search(re.escape(phrase), text)
+
+
+def _wanted(text: str, name: str, phrase: str) -> bool:
+    m = _search(text, phrase)
+    if m is None:
+        return False
+    if name in ("rto", "prepaid"):  # "don't cancel", "not online", "online nahi"; "don't want" carries its own "not"
+        return not _said_with_not(text, m.start(), m.end(), NOT_BEFORE, NOT_AFTER)
+    return True
 
 
 def detect_intent(text: str) -> str | None:
     t = " ".join(text.lower().split())
-    return next((name for name, phrases in INTENTS if any(_matches(t, p) for p in phrases)), None)
+    return next((name for name, phrases in INTENTS if any(_wanted(t, name, p) for p in phrases)), None)
 
 
 # Addresses are read here, on our server, so they never go to a third-party model.
 PINCODE = re.compile(r"(?<!\d)(\d{5,7})(?!\d)")
 LANDMARK_BEFORE = re.compile(r"^(?:landmark(?:\s+is)?|near(?:by)?|nr\.?|opp(?:osite)?\.?|behind|beside|next to|close to)\s*[:\-]?\s*(.+)$", re.I)
 LANDMARK_AFTER = re.compile(r"^(.+?)\s+(?:ke\s+(?:paas|pass|saamne|samne|peeche)|के\s+(?:पास|सामने|पीछे)|அருகில்|அருகே|எதிரில்|பின்னால்)$", re.I)
-HOUSE_WORD = re.compile(r"(?i)\b(?:flat|house|h\.?\s?no\.?|plot|door|shop|room|block|building|bldg|apt|no\.)|#|मकान|வீடு")
+HOUSE_WORD = re.compile(r"(?i)\b(?:flat|house|ghar|h\.?\s?no\.?|plot|door|shop|room|block|building|bldg|apt|no\.)|#|मकान|வீடு")
+# Sentences inside one comma part ("mg road. landmark ..."). Not after a short abbreviation: "No. 5", "opp. mall".
+SENTENCE = re.compile(r"(?:(?<=[^\W\d_]{3})|(?<=[\u0900-\u0dff]{2}))(?<!\bopp)(?<!\bapt)(?<!\bbldg)[.।!?]\s+")
 SENTENCE_END = re.compile(r"[.।:!?]\s+")
 PIN_LABEL = re.compile(r"(?i)(?:\b(?:pin\s*code|pincode|pin)\b(?:\s+(?:is|hai|number))?|पिन\s*कोड|पिनकोड|பின்கோடு|பின் கோடு)\W*$")
 # A word: no spaces, digits or punctuation (Python's \w misses Hindi and Tamil vowel signs).
@@ -293,7 +350,7 @@ def parse_address(text: str) -> dict:
     pins = PINCODE.findall(text)
     if pins:
         found["pincode"] = pins[-1]
-    parts = [p.strip() for p in text.split(",") if p.strip()]
+    parts = [s.strip() for p in text.split(",") for s in SENTENCE.split(p) if s.strip()]
     line = []
     for part in parts:
         if found["pincode"] and found["pincode"] in part:  # keep only what comes before the pincode, minus its label
@@ -309,10 +366,12 @@ def parse_address(text: str) -> dict:
         chunk = SENTENCE_END.split(part)[-1].strip()  # drop "The address is wrong. It is ..."
         m = LANDMARK_BEFORE.match(chunk) or LANDMARK_AFTER.match(chunk)
         if m:
-            found["landmark"] = m.group(1).strip(" .")
+            mark = m.group(1).strip(" .")
+            inner = LANDMARK_BEFORE.match(mark) or LANDMARK_AFTER.match(mark)  # "landmark: opposite the petrol pump"
+            found["landmark"] = (inner.group(1) if inner else mark).strip(" .")
             continue
-        if not line:  # the address starts at the house number
-            start = HOUSE_WORD.search(chunk) or re.search(r"\S*\d", chunk)
+        if not line:  # the address starts at the house number; "House no is missing." has none, so it is skipped
+            start = (HOUSE_WORD.search(chunk) or re.search(r"\S*\d", chunk)) if re.search(r"\d", chunk) else None
             if not start:
                 continue
             chunk = chunk[start.start():]
