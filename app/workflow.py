@@ -251,7 +251,10 @@ def _reattempt(conn, conv, draft, day_offset, slot, now, say) -> Turn:
 
 
 def _address(conn, conv, draft, found, say) -> Turn:
+    refused = draft.get("refused", 0)  # pincodes the courier does not serve, so far in this chat
     draft = {"type": "address"} | {k: found[k] or draft.get(k) for k in ("line1", "landmark", "pincode", "city")}
+    if refused:
+        draft["refused"] = refused
     pin = draft["pincode"]
     if pin and len(pin) != 6:
         draft["pincode"] = None
@@ -264,8 +267,12 @@ def _address(conn, conv, draft, found, say) -> Turn:
             check = {"valid": True, "serviceable": True}  # the address write is checked by the TMS anyway
         if not check.get("valid") or not check.get("serviceable"):
             draft["pincode"] = None
+            if check.get("valid"):
+                draft["refused"] = refused + 1
             _save(conn, conv["id"], "collecting", draft, None)
-            reply = say("not_serviceable", pincode=pin) if check.get("valid") else say("bad_pincode")
+            # A second pincode we can't serve: also offer to send the order back, so the customer is not stuck.
+            reply = (say("not_serviceable_way_out" if draft.get("refused", 0) >= 2 else "not_serviceable", pincode=pin)
+                     if check.get("valid") else say("bad_pincode"))
             return Turn([reply], f"Address: pincode {pin} refused by the TMS check")
     if not (draft["line1"] and any(ch.isdigit() for ch in draft["line1"])):
         missing = "line1"
@@ -274,7 +281,8 @@ def _address(conn, conv, draft, found, say) -> Turn:
     if missing:
         _save(conn, conv["id"], "collecting", draft, None)
         return Turn([say(f"ask_{missing}")], f"Address, {missing} missing")
-    return _propose(conn, conv, draft | {"city": draft["city"] or conv["city"]}, conv["language"])
+    proposal = {k: v for k, v in draft.items() if k != "refused"}  # the count is ours, never sent to the TMS
+    return _propose(conn, conv, proposal | {"city": draft["city"] or conv["city"]}, conv["language"])
 
 
 def _propose(conn, conv, proposal: dict, lang: str) -> Turn:

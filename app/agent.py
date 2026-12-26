@@ -429,6 +429,12 @@ TEXTS.update({
         "hi": "पिनकोड {pincode} पर हम डिलीवरी नहीं करते। कृपया जाँच कर सही पिनकोड भेजें।",
         "ta": "பின்கோடு {pincode}-க்கு நாங்கள் டெலிவரி செய்வதில்லை. சரிபார்த்து சரியான பின்கோடை அனுப்புங்கள்.",
     },
+    "not_serviceable_way_out": {
+        "en": 'We don\'t deliver to pincode {pincode} either. Send another pincode, or reply "return it" and we will send the order back.',
+        "hinglish": 'Pincode {pincode} par bhi hum delivery nahi karte. Doosra pincode bhejein, ya "wapas bhej do" likhein, hum order wapas bhej denge.',
+        "hi": 'पिनकोड {pincode} पर भी हम डिलीवरी नहीं करते। दूसरा पिनकोड भेजें, या "वापस भेज दो" लिखें, हम ऑर्डर वापस भेज देंगे।',
+        "ta": 'பின்கோடு {pincode}-க்கும் நாங்கள் டெலிவரி செய்வதில்லை. வேறு பின்கோடை அனுப்புங்கள், அல்லது "திருப்பி அனுப்புங்கள்" என்று பதில் அனுப்பினால் ஆர்டரைத் திருப்பி அனுப்புவோம்.',
+    },
     "confirm_address": {
         "en": "New address: {line1}, near {landmark}, {city} {pincode}. Shall I confirm? (yes / no)",
         "hinglish": "Naya address: {line1}, {landmark} ke paas, {city} {pincode}. Confirm kar doon? (haan / nahi)",

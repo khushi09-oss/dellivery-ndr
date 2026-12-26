@@ -218,6 +218,14 @@ def test_choices_said_with_not_and_more_phrasings(text, want):
 def test_address_keeps_every_part_of_the_street(text, want):
     assert parse_address(text) == {"city": None} | want
 
+
+@pytest.mark.parametrize("lang", agent.LANGS)
+def test_the_return_phrase_the_bot_suggests_means_return(lang):
+    text = agent.say("not_serviceable_way_out", lang, pincode="999998")
+    quoted = text.split('"')[1]  # the reply tells the customer what to type, in quotes
+    assert detect_intent(quoted) == "rto"
+
+
 # Quick replies: every button, in every language, must mean what it says when sent as the customer's text.
 
 LANGS = ["en", "hinglish", "hi", "ta"]

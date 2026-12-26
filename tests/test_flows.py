@@ -75,6 +75,29 @@ def test_unserviceable_pincode_is_caught_before_confirming(fake):
     assert [b["pincode"] for b in written(fake, "address")] == ["400013"]
 
 
+
+@pytest.mark.parametrize("lang, again, yes", [
+    ("en", "sorry, try 999998", "yes"),
+    ("hi", "माफ़ कीजिए, 999998", "हाँ"),
+    ("ta", "மன்னிக்கவும், 999998", "ஆம்"),
+])
+def test_second_unserviceable_pincode_offers_a_return(fake, lang, again, yes):
+    fake.unserviceable.add("999998")
+    awb, cid, replies = chat(fake, "ADDRESS_ISSUE", "House 4, Main Road, near the school, 999999", again, language=lang)
+    offer = {"en": "return it", "hi": "वापस भेज दो", "ta": "திருப்பி அனுப்புங்கள்"}[lang]
+    assert offer not in replies[0][0]   # the first time, just ask for another pincode
+    assert offer in replies[1][0]       # the second time, also offer the way out
+    assert state(cid) == "collecting" and writes(fake) == []
+    say(cid, offer)                     # the phrase the bot suggests must mean "return" to the bot
+    assert state(cid) == "confirming"
+    say(cid, yes)
+    assert [kind for _, kind, _ in fake.applied] == ["rto"]
+
+
+def test_refused_pincode_count_never_reaches_the_tms(fake):
+    awb, cid, _ = chat(fake, "ADDRESS_ISSUE", "House 4, Main Road, near the school, 999999", "sorry it is 400013", "yes")
+    assert written(fake, "address") == [{"line1": "House 4, Main Road", "landmark": "the school", "city": "Mumbai", "pincode": "400013"}]
+
 def test_missing_landmark_is_asked_for(fake):
     awb, cid, _ = chat(fake, "ADDRESS_ISSUE", "Flat 7C, Neel Kamal Society, 400013")
     assert state(cid) == "collecting"

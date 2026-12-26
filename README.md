@@ -15,7 +15,7 @@ When a cash-on-delivery parcel can't be delivered, the courier files an NDR (non
 | Case | Outcome |
 |---|---|
 | Not reachable / future delivery | Day (today to +3, no Sunday, IST) and slot confirmed, then one re-attempt written |
-| Address issue | House no., landmark and a serviceable 6-digit pincode confirmed, then the address written |
+| Address issue | House no., landmark and a serviceable 6-digit pincode confirmed, then the address written. After two pincodes we can't serve, a return is offered too |
 | COD not ready | Pay online (the TMS sends the link) or a new slot |
 | Refused / never ordered | Confirmed once, then return (RTO). No arguing |
 | No reply | One reminder after 2 hours, then the ops queue |
@@ -64,7 +64,7 @@ cd web && npm ci && npm run dev                                  # website; /api
 ## Tests
 
 ```bash
-uv run --env-file .env pytest -q        # 326 tests; needs the local Postgres above (never a remote one)
+uv run --env-file .env pytest -q        # 334 tests; needs the local Postgres above (never a remote one)
 cd web && npm run check && npm run build
 ```
 
