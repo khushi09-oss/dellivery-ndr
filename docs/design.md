@@ -3,7 +3,7 @@
 Stack: FastAPI, Postgres, React. One deployable app.
 
 ## Modules
-Python code lives in the `app/` package (a top-level `api/` folder means something else on Vercel): app/tms/ (only code that calls the TMS), workflow/ (state machine), agent/ (language, extraction, replies), api/ (chat, ops, eval), jobs/ (poll, remind). Frontend in web/.
+Python code lives in the `app/` package (a top-level `api/` folder means something else on Vercel): `tms/` (the only code that calls the TMS), `workflow.py` (state machine), `agent.py` (language, extraction, replies), `chat.py` / `ops.py` / `demo.py` (behind the routes in `main.py`, which also holds the test hooks), `jobs.py` (poll, remind), `slots.py` (IST dates), `vault.py` (encryption, phone hashing). Frontend in web/. Overview: ARCHITECTURE.md.
 
 ## States
 contacted -> collecting -> confirming -> writing -> resolved
