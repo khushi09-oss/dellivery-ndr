@@ -181,8 +181,10 @@ function agentTurn(c: Conv, text: string) {
   if (p.rto) return propose({ type: "rto", reason: "Customer asked to return it" });
   if (p.pincode) {
     if (p.pincode.startsWith("6419")) {
+      // like the server: from the second pincode we cannot serve, also offer the return
+      const again = c.messages.some((x) => x !== me && x.intent?.endsWith(": not serviceable"));
       me.intent = `Address with pincode ${p.pincode}: not serviceable`;
-      say(T(L, "badPin", { pin: p.pincode })); c.state = "collecting"; c.quick_replies = null; return;
+      say(T(L, again ? "badPinAgain" : "badPin", { pin: p.pincode })); c.state = "collecting"; c.quick_replies = null; return;
     }
     return propose({ type: "address", line1: p.rest || "—", landmark: p.landmark ?? "", city: "", pincode: p.pincode });
   }
