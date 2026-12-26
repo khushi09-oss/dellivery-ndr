@@ -1,0 +1,49 @@
+# Runs every check that needs no secrets on each pull request and on main.
+# The website is built first: the Python tests also check that FastAPI serves web/dist.
+# Not here (needs private material): scripts/eval_samples.py over the 300 samples in .private/pack/.
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:ci-only-password@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Web - install
+        run: npm ci
+        working-directory: web
+      - name: Web - quick-reply check
+        run: npm run check
+        working-directory: web
+      - name: Web - build
+        run: npm run build
+        working-directory: web
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Python - install
+        run: uv sync --locked
+      - name: Python - tests (none may be skipped)
+        shell: bash  # adds pipefail, so a failing pytest still fails through tee
+        run: uv run pytest -q -rs | tee pytest.out && ! grep -q "skipped" pytest.out

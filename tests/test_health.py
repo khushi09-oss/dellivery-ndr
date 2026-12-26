@@ -38,6 +38,7 @@ def test_website_files_are_served():
     assert client.get("/logo.svg").status_code == 200
 
 
+@needs_build
 def test_missing_script_file_is_a_404_not_the_website():
     # A tab left open across a deploy asks for an old hashed bundle; it must fail cleanly, not get HTML.
     assert client.get("/assets/old-1234.js", headers={"accept": "*/*"}).status_code == 404
