@@ -1,0 +1,94 @@
+# Dellivery NDR Rescue
+
+When a cash-on-delivery parcel can't be delivered, the courier files an NDR (non-delivery report), and most of these parcels go back to the brand (RTO). This app messages the customer in a WhatsApp-style web chat, in English, Hindi, Hinglish or Tamil. It agrees a fix with them: a new delivery day and slot, a corrected address, paying online, or a confirmed return. Only after the customer says yes does it write the outcome back to the courier's TMS. An ops console shows every chat, lets a person take over, and tracks how many shipments were rescued.
+
+**Live:** https://dellivery-ndr.vercel.app (runs against the TMS sandbox; sandbox data only)
+
+## Try it
+
+1. Open the live link. Pick a failure reason and a language, then start a chat. This creates a fresh NDR in our sandbox and opens the customer's chat.
+2. Reply as the customer, by tapping a button or typing ("kal shaam", "600020 ke paas", "STOP").
+3. Open **Console** with the passcode shown on the start page. You'll see the chat, its timeline, and the metrics. You can take over and hand back.
+
+## What it handles
+
+| Case | Outcome |
+|---|---|
+| Not reachable / future delivery | Day (today to +3, no Sunday, IST) and slot confirmed, then one re-attempt written |
+| Address issue | House no., landmark and a serviceable 6-digit pincode confirmed, then the address written |
+| COD not ready | Pay online (the TMS sends the link) or a new slot |
+| Refused / never ordered | Confirmed once, then return (RTO). No arguing |
+| No reply | One reminder after 2 hours, then the ops queue |
+| STOP | Opt-out written at once, one acknowledgement, never messaged again |
+| Abuse | Polite close with the support contact, no write |
+| Off-topic / discount or refund requests | Steered back to the delivery; no promises |
+
+Nothing is written without the customer's yes to the exact details shown, except an opt-out. Every write carries a stored Idempotency-Key. If the TMS loses the response to a write, the app checks the shipment before trying again (see [ARCHITECTURE.md](ARCHITECTURE.md)).
+
+## Test hooks (for graders)
+
+Enabled on the live link (`ENABLE_EVAL_API=true`), and 404 when the flag is off:
+
+```
+POST /api/eval/conversations                 {"awb", "tms_api_key"} -> {"conversation_id", "messages": [{"text"}]}
+POST /api/eval/conversations/{id}/messages   {"text"}               -> {"messages": [{"text"}]}
+```
+
+The second call returns only after any TMS write-back has finished. The full API is in [docs/api.md](docs/api.md).
+
+## Run it locally
+
+You need Python 3.12 with [uv](https://docs.astral.sh/uv/), Node 24, and Docker.
+
+```bash
+docker run -d --name ndr-pg -e POSTGRES_PASSWORD=dev -p 5440:5432 postgres:18-alpine
+cp .env.example .env        # then fill it in (below)
+uv sync
+uv run --env-file .env python -m app.db                          # create the tables
+uv run --env-file .env uvicorn app.main:app --port 8000          # API on :8000
+cd web && npm ci && npm run dev                                  # website; /api goes to :8000
+```
+
+`.env` settings:
+
+- `DATABASE_URL=postgresql://postgres:dev@127.0.0.1:5440/postgres`
+- `TMS_BASE_URL`: the TMS sandbox address.
+- `TMS_API_KEY`: a sandbox key, from `POST /v1/sandbox/tenants {"name"}`. It's used by the demo button and the timer job.
+- `APP_SECRET`: any long random string. It encrypts stored TMS keys.
+- `OPS_PASSWORD`: the console passcode.
+- `ENABLE_EVAL_API=true` to turn on the test hooks.
+- `SUPPORT_CONTACT` (optional).
+
+`cd web && npm run dev:mock` runs the website alone, with a built-in fake API.
+
+## Tests
+
+```bash
+uv run --env-file .env pytest -q        # 289 tests; needs the local Postgres above (never a remote one)
+cd web && npm run check && npm run build
+```
+
+- **CI:** `.github/workflows/test.yml` runs all of the above on every pull request and on `main`. It builds the website first and fails if any test is skipped.
+- **What the tests use:** a fake TMS that times out, returns 500s and 429s, and loses responses to writes that succeeded.
+- **Sample eval:** `scripts/eval_samples.py` replays the 300 labelled pilot conversations against the fake TMS and scores 300/300. That file is private, so this check runs only locally, before each merge.
+
+## Status
+
+- **Built and live:**
+  - all the flows above, in four languages;
+  - the test hooks;
+  - the ops console: filters, chat, timeline, takeover, metrics;
+  - the reminder / new-NDR job, run every 15 minutes by Vercel Schedules, with GitHub Actions as a backup.
+- **Not built yet:**
+  - **Model fallback:** for now, replies are understood by rules only, so unusual wording gets the question asked again instead of an answer.
+  - **Cost per rescue:** the metric exists but shows ₹0, because no model is called yet.
+- **Known risks and limits:** see [docs/design.md](docs/design.md#known-risks-accepted-for-the-pilot).
+
+## Docs
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): how it fits together.
+- [docs/PRD.md](docs/PRD.md): what it must do.
+- [docs/design.md](docs/design.md): the detailed design and risks.
+- [docs/api.md](docs/api.md): the API contract.
+- [docs/ux/flows.md](docs/ux/flows.md): the screens.
+- [docs/plan.md](docs/plan.md): the build plan.
