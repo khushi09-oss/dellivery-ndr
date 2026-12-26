@@ -64,13 +64,14 @@ cd web && npm ci && npm run dev                                  # website; /api
 ## Tests
 
 ```bash
-uv run --env-file .env pytest -q        # 289 tests; needs the local Postgres above (never a remote one)
+uv run --env-file .env pytest -q        # 326 tests; needs the local Postgres above (never a remote one)
 cd web && npm run check && npm run build
 ```
 
 - **CI:** `.github/workflows/test.yml` runs all of the above on every pull request and on `main`. It builds the website first and fails if any test is skipped.
 - **What the tests use:** a fake TMS that times out, returns 500s and 429s, and loses responses to writes that succeeded.
 - **Sample eval:** `scripts/eval_samples.py` replays the 300 labelled pilot conversations against the fake TMS and scores 300/300. That file is private, so this check runs only locally, before each merge.
+- **Messy cases:** `scripts/messy_cases.jsonl` holds 35 awkward messages of our own (typos, "not tomorrow, thursday", "don't cancel", addresses with a preamble). Run `uv run --env-file .env python -m scripts.eval_samples scripts/messy_cases.jsonl`: 34/35. The miss ("after lunch") gets the question asked again, not a wrong write.
 
 ## Status
 
