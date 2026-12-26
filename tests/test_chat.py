@@ -44,6 +44,19 @@ def test_tapping_buttons_books_a_reattempt(fake):
     assert [a for _, a, _ in fake.applied] == ["reattempt"]
 
 
+def test_buttons_and_booking_use_the_same_clock(fake, monkeypatch):
+    # On a Saturday the first button is Monday (never Sunday), and tapping it must book Monday.
+    # slots.now_ist is set to a different day on purpose: the chat must not read a second clock.
+    from datetime import datetime
+
+    from app import slots, workflow
+    monkeypatch.setattr(workflow, "now_ist", lambda: datetime(2026, 12, 26, 10, 0, tzinfo=slots.IST))  # Saturday
+    monkeypatch.setattr(slots, "now_ist", lambda: datetime(2026, 12, 21, 10, 0, tzinfo=slots.IST))  # Monday
+    cid = live_chat(fake)
+    button = view(cid)["quick_replies"][0]
+    assert button["label"] == "Day after tomorrow morning"
+    assert send(cid, button["value"])["pending"] == {"type": "reattempt", "date": "2026-12-28", "slot": "morning"}
+
 def test_change_button_reopens_the_question(fake):
     cid = live_chat(fake)
     chat = send(cid, view(cid)["quick_replies"][0]["value"])

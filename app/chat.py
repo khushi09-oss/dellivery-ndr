@@ -34,7 +34,8 @@ def view(conversation_id: str) -> dict:
     return {
         "conversation_id": str(cid), "brand": c["brand"], "language": c["language"], "state": c["state"],
         "messages": messages, "pending": pending,
-        "quick_replies": agent.quick_replies(c["state"], c["reason_code"], c["language"], draft_type),
+        "quick_replies": agent.quick_replies(c["state"], c["reason_code"], c["language"], draft_type,
+                                            now=workflow.now_ist()),  # the clock that reads the tapped reply
     }
 
 
