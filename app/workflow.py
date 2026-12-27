@@ -111,16 +111,30 @@ def parse_id(conversation_id: str) -> uuid.UUID:
         raise NotFound(conversation_id) from None
 
 
+CONVERSATION = """SELECT c.*, s.brand, s.city, s.reason_code, s.phone_hash, s.customer_first_name
+                  FROM conversations c JOIN shipments s USING (awb) WHERE c.id = %s FOR UPDATE OF c"""
+PENDING_WRITE = ("SELECT id, payload FROM actions WHERE conversation_id = %s AND status = 'pending' AND type <> 'opt_out'"
+                 " ORDER BY created_at DESC LIMIT 1")
+
+
+def resume(conversation_id: str) -> list[str]:
+    """Finish a write that was confirmed but cut off (a crash between the yes and the TMS answer). Same key, so the
+    TMS books it once even if it had landed. The job calls this for chats stuck in 'writing'."""
+    cid = parse_id(conversation_id)
+    with db.connect() as conn:
+        conn.row_factory = dict_row
+        with conn.transaction():
+            conv = conn.execute(CONVERSATION, (cid,)).fetchone()
+            action = conn.execute(PENDING_WRITE, (cid,)).fetchone() if conv and conv["state"] == "writing" else None
+        return _write_back(conn, conv, action) if action else []
+
+
 def handle(conversation_id: str, text: str) -> list[str]:
     cid = parse_id(conversation_id)
     with db.connect() as conn:
         conn.row_factory = dict_row
         with conn.transaction():
-            conv = conn.execute(
-                """SELECT c.*, s.brand, s.city, s.reason_code, s.phone_hash, s.customer_first_name
-                   FROM conversations c JOIN shipments s USING (awb) WHERE c.id = %s FOR UPDATE OF c""",
-                (cid,),
-            ).fetchone()
+            conv = conn.execute(CONVERSATION, (cid,)).fetchone()
             if conv is None:
                 raise NotFound(conversation_id)
             turn = _decide(conn, conv, text)
@@ -158,17 +172,18 @@ def _decide(conn, conv: dict, text: str, from_model: bool = False) -> Turn:
     if state == "human":  # the desk replies, not the agent
         return Turn([], "Message for the desk")
     if state == "writing":  # a write was confirmed but not finished (crash or a parallel message): resume it
-        action = conn.execute(
-            "SELECT id, payload FROM actions WHERE conversation_id = %s AND status = 'pending' AND type <> 'opt_out'"
-            " ORDER BY created_at DESC LIMIT 1",
-            (cid,),
-        ).fetchone()
+        action = conn.execute(PENDING_WRITE, (cid,)).fetchone()
         return Turn([] if action else [say("busy")], "Message while updating", action)
     if state == "resolved":
         done = conn.execute(
             "SELECT payload FROM actions WHERE conversation_id = %s AND status = 'done' ORDER BY finished_at DESC LIMIT 1",
             (cid,),
         ).fetchone()
+        day_offset, slot = agent.parse_day_slot(text, now_ist().weekday())
+        if done and (intent in ("rto", "prepaid") or day_offset is not None or slot or agent.parse_address(text)["pincode"]):
+            # A change after the TMS was updated ("cancel it", "make it Friday") is a second write: the desk decides.
+            _event(conn, awb, cid, "CHANGE_REQUESTED", "customer asked to change a finished update")
+            return Turn([say("change_to_desk")], "Wants to change a finished update: sent to the desk")
         if done and done["payload"]["type"] == "reattempt":
             return Turn([say("already_booked", **_shown(done["payload"], lang))], "Message after resolution")
         return Turn([], "Message after resolution")
@@ -187,20 +202,32 @@ def _decide(conn, conv: dict, text: str, from_model: bool = False) -> Turn:
         return Turn([say("no_promise")], "Asked for a discount or refund: no promise made")
 
     pending = conv["pending"]
+    refused_chat = conv["reason_code"] == "CUSTOMER_REFUSED" and state in ("contacted", "collecting")
+    if agent.keeps_order(text) and day_offset is None and not slot and (
+            refused_chat or (pending and pending["type"] == "rto")):
+        _save(conn, cid, "collecting", {"type": "reattempt"}, None)  # "why return it? I want it": never a return
+        return Turn([say("ask_day_slot")], "Still wants the order: no return")
+    if intent in ("rto", "prepaid") and (day_offset is not None or slot):
+        intent = None  # "cancel the morning one, come tomorrow evening": the day or slot is what they want
     if intent in ("rto", "prepaid"):
-        if pending and pending["type"] == intent:  # said it again: that is the confirmation
-            return _confirm(conn, conv, pending)
+        if pending and pending["type"] == intent:  # said it again: only a clear yes ("yes, return it") confirms it
+            if state == "confirming" and not agent.is_question(text) and agent.yes_no(text) == "yes":
+                return _confirm(conn, conv, pending)
+            return _propose(conn, conv, pending, lang)
         proposal = {"type": "rto", "reason": "Customer asked to return the order"} if intent == "rto" else {"type": "prepaid"}
         return _propose(conn, conv, proposal, lang)
 
     if state == "confirming" and not _changes(pending, day_offset, slot, address, now):
-        answer = agent.yes_no(text)
+        answer = None if agent.is_question(text) else agent.yes_no(text)  # a question is never a yes
         if answer == "yes":
             return _confirm(conn, conv, pending)
         if answer == "no":
             _save(conn, cid, "collecting", None, None)
             return Turn([say("what_change" if pending["type"] in ("reattempt", "address") else agent.reason_question(conv["reason_code"]))],
                         "No: wants to change the details")
+        if day_offset is None and not slot and not any(address.values()):
+            turn = _propose(conn, conv, pending, lang)  # neither yes nor no: ask the same question again
+            return Turn(turn.replies, f"Not a clear yes or no: asked again ({_describe(pending)})")
 
     draft = conv["draft"] or {}
     if state == "confirming" and pending["type"] in ("reattempt", "address"):
@@ -335,6 +362,18 @@ def _propose(conn, conv, proposal: dict, lang: str) -> Turn:
 
 
 def _confirm(conn, conv, pending: dict) -> Turn:
+    conn.execute("SELECT 1 FROM shipments WHERE awb = %s FOR UPDATE", (conv["awb"],))  # one decision per shipment
+    other = conn.execute(
+        "SELECT payload FROM actions WHERE awb = %s AND type = %s AND conversation_id <> %s AND status IN ('pending', 'done')"
+        " ORDER BY created_at DESC LIMIT 1",
+        (conv["awb"], pending["type"], conv["id"]),
+    ).fetchone()
+    if other:  # another chat about the same shipment already did this: never book twice
+        _save(conn, conv["id"], "resolved", None, None)
+        _event(conn, conv["awb"], conv["id"], "DUPLICATE_SKIPPED", _describe(pending))
+        p, lang = other["payload"], conv["language"]
+        reply = agent.say("already_booked", lang, **_shown(p, lang)) if p["type"] == "reattempt" else agent.say("already_updated", lang)
+        return Turn([reply], "Another chat already updated this shipment: nothing written")
     action = _new_action(conn, conv, pending)
     _save(conn, conv["id"], "writing", None, pending)
     _event(conn, conv["awb"], conv["id"], "CONFIRMED", _describe(pending))

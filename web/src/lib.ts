@@ -66,6 +66,7 @@ export const STATES: Record<State, string> = {
 };
 export const ATTENTION: Record<Exclude<AttentionReason, null>, string> = {
   no_reply: "No reply after reminder", write_unknown: "Courier save unclear", desk_active: "You are handling this",
+  change_requested: "Wants to change a finished update",
 };
 
 /* ---------- the chat's own words, per language ---------- */

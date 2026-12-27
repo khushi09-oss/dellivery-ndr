@@ -16,7 +16,7 @@ QuickReply {label, value}   both in the chat's language and equal, so the custom
 ```
 
 Conversation states: `contacted` (first message sent, waiting), `collecting` (some details known), `confirming` (Pending shown, waiting for yes/no), `writing` (TMS update in progress), `resolved`, `failed` (TMS outcome unknown, ops must check), `human` (desk has taken over), `closed` (refusal or abuse, politely ended), `opted_out` (STOP).
-`attention_reason`: `"no_reply"` (the one reminder went out 2+ hours ago and the customer has not written since; state stays `contacted`/`collecting`/`confirming`; built), `"write_unknown"` (state `failed`), `"desk_active"` (state `human`) or `null`. `needs_attention` = `attention_reason` is not null.
+`attention_reason`: `"no_reply"` (the one reminder went out 2+ hours ago and the customer has not written since; state stays `contacted`/`collecting`/`confirming`; built), `"write_unknown"` (state `failed`, or `writing` for more than 10 minutes), `"desk_active"` (state `human`), `"change_requested"` (state `resolved`; the customer asked to change an update the TMS already has, and the desk has not handed back since) or `null`. `needs_attention` = `attention_reason` is not null.
 
 ## Test hooks (exact contract from the brief; enabled only when `ENABLE_EVAL_API=true`, otherwise 404)
 

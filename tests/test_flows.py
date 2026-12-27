@@ -140,8 +140,11 @@ def test_rto_after_one_confirmation(fake):
     assert state(cid) == "resolved"
 
 
-def test_insisting_counts_as_confirmation(fake):
+def test_insisting_still_needs_a_yes(fake):
+    # Saying "take it back" again once counted as the yes; "why return it? I want it" then wrote a return (review, 27 Dec).
     awb, cid, _ = chat(fake, "CUSTOMER_REFUSED", "I never ordered this", "I told you, take it back")
+    assert written(fake, "rto") == [] and state(cid) == "confirming"
+    say(cid, "yes")
     assert len(written(fake, "rto")) == 1
 
 

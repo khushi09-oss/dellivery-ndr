@@ -184,7 +184,7 @@ def test_job_address_needs_the_job_password(sandbox, monkeypatch):
     assert client.post("/api/jobs/run").status_code == 401
     assert client.post("/api/jobs/run", headers={"authorization": "Bearer wrong"}).status_code == 401
     r = client.post("/api/jobs/run", headers={"authorization": "Bearer s3cret-for-tests"})
-    assert r.status_code == 200 and set(r.json()) == {"started", "reminded", "opt_outs_retried"}
+    assert r.status_code == 200 and set(r.json()) == {"started", "reminded", "opt_outs_retried", "writes_resumed"}
 
 
 def test_job_address_also_lets_in_the_vercel_timer(sandbox, monkeypatch):
