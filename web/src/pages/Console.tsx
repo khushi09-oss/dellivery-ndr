@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, MOCK, type Detail, type Filters, type ListItem, type Metrics as MetricsData, type TimelineEvent } from "../api";
 import { ATTENTION, LANGS, REASONS, STATES, dateLabel, htmlLang, inr, count, onLink, timeOf, usePoll, whenOf } from "../lib";
+import { Figure } from "../Figure";
 
 type Tab = "conversations" | "metrics";
 
@@ -59,7 +60,7 @@ function Login({ onDone }: { onDone: () => void }) {
     <main className="start start--narrow">
       <header className="brand"><img src="/logo.svg" alt="" width="28" height="28" /><span>NDR Rescue</span><span className="quiet">for Dellivery</span></header>
       <form className="login-card" onSubmit={submit} aria-labelledby="login-title">
-        <img src="/figures/rack.svg" alt="" width="74" height="88" />
+        <Figure name="rack" width={74} height={88} />
         <h1 id="login-title">Ops console</h1>
         <p className="muted">Enter the desk passcode. For the demo it is on the start page.</p>
         <label htmlFor="passcode">Passcode</label>
@@ -156,7 +157,7 @@ function Conversations({ filters, setFilters, onAuthError }: { filters: Filters;
       <main className="pane" aria-label="Conversation">
         {openId ? <Conversation id={openId} onClose={() => open(null)} onAuthError={onAuthError} />
           : view === "needs" && items?.length === 0
-            ? <div className="figure fade-in"><img src="/figures/rack.svg" alt="" width="200" height="239" /><h2>All caught up</h2><p>{active ? "Nothing needs a person with these filters." : "The assistant is handling every chat. Anything that needs a person lands here."}</p></div>
+            ? <div className="figure fade-in"><Figure name="rack" width={200} height={239} /><h2>All caught up</h2><p>{active ? "Nothing needs a person with these filters." : "The assistant is handling every chat. Anything that needs a person lands here."}</p></div>
             : <div className="figure"><p>Pick a conversation to read it.</p></div>}
       </main>
     </div>
@@ -289,7 +290,7 @@ function Metrics({ filters, onAuthError }: { filters: Filters; onAuthError: (e: 
   const [failed, setFailed] = useState(false);
   usePoll(async () => { try { setM(await api.metrics(filters)); setFailed(false); } catch (e) { setFailed(true); onAuthError(e); } }, 5000, [JSON.stringify(filters)]);
   if (!m) return failed
-    ? <div className="figure"><img src="/figures/rack.svg" alt="" width="160" height="192" /><h2>Metrics aren’t available yet</h2><p>The numbers will show here as soon as the server provides them. Conversations work as usual.</p></div>
+    ? <div className="figure"><Figure name="rack" width={160} height={192} /><h2>Metrics aren’t available yet</h2><p>The numbers will show here as soon as the server provides them. Conversations work as usual.</p></div>
     : <p className="loading" role="status">Loading…</p>;
   const pct = (n: number) => (m.contacted ? `${Math.round((n / m.contacted) * 1000) / 10}%` : "–");
   const active = Object.values(filters).filter(Boolean).length;

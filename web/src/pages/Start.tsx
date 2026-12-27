@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, MOCK, type Lang, type ReasonCode } from "../api";
 import { LANGS, REASONS, markDemo, navigate, onLink } from "../lib";
+import { Figure } from "../Figure";
 
 const LANG_LABELS: Record<Lang, { label: string; lang?: string }> = {
   en: { label: "English" }, hinglish: { label: "Hinglish" }, hi: { label: "हिंदी", lang: "hi" }, ta: { label: "தமிழ்", lang: "ta" },
@@ -66,15 +67,15 @@ export default function Start() {
           {passcode && <div className="passcode"><span className="muted">Passcode</span><span className="measured" translate="no">{passcode}</span></div>}
           <div><a className="btn btn--lg" href="/console" onClick={onLink}>Open ops console</a></div>
           {MOCK && <p className="quiet">Sample data: this build runs without the backend.</p>}
-          <img className="ops-figure" src="/figures/rack.svg" alt="" width="200" height="239" />
+          <Figure name="rack" className="ops-figure" width={200} height={239} />
         </section>
       </div>
       <section className="how" aria-labelledby="how-title">
         <h2 id="how-title">How it works</h2>
         <ol>
-          <li><img src="/figures/rerouted.svg" alt="" width="136" height="96" loading="lazy" /><h3>A delivery fails</h3><p>The courier marks it, and the customer gets a message in their language.</p></li>
-          <li><img src="/figures/calendar.svg" alt="" width="105" height="96" loading="lazy" /><h3>They pick a fix in chat</h3><p>Come again, change the address, or pay online. One tap, then a read-back to confirm.</p></li>
-          <li><img src="/figures/rack.svg" alt="" width="80" height="96" loading="lazy" /><h3>The desk sees only what needs a person</h3><p>The courier is updated for them. Anything unclear lands with your team.</p></li>
+          <li><Figure name="rerouted" width={136} height={96} lazy /><h3>A delivery fails</h3><p>The courier marks it, and the customer gets a message in their language.</p></li>
+          <li><Figure name="calendar" width={105} height={96} lazy /><h3>They pick a fix in chat</h3><p>Come again, change the address, or pay online. One tap, then a read-back to confirm.</p></li>
+          <li><Figure name="rack" width={80} height={96} lazy /><h3>The desk sees only what needs a person</h3><p>The courier is updated for them. Anything unclear lands with your team.</p></li>
         </ol>
       </section>
     </main>

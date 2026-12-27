@@ -46,7 +46,8 @@ legend { margin-bottom: var(--space-xs); font-weight: 500; }
 .how h2 { font-size: var(--text-xl); }
 .how ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-lg); }
 .how li { display: grid; gap: var(--space-xs); align-content: start; }
-.how img { height: 96px; width: auto; margin-block-end: var(--space-sm); }
+.how img { height: 96px; width: auto; }
+.how .hl { margin-block-end: var(--space-sm); }
 .how h3 { font-size: var(--text-md); letter-spacing: -0.01em; }
 .how p { color: var(--color-ink-2); }
 @media (max-width: 48rem) {
@@ -83,7 +84,8 @@ legend { margin-bottom: var(--space-xs); font-weight: 500; }
 .confirm dd { margin: 0; font-weight: 500; }
 .confirm .actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm) var(--space-sm); }
 .confirm--done { border-color: color-mix(in oklab, var(--color-ok) 50%, var(--color-rule)); }
-.confirm--done img { width: 84px; margin: var(--space-sm) auto 0; }
+.confirm--done img { width: 84px; }
+.confirm--done .hl { margin: var(--space-sm) auto 0; }
 .confirm--done h2 { color: var(--color-ok); border-bottom: 0; text-align: center; }
 .working { align-self: flex-start; display: grid; gap: var(--space-2xs); width: 70%; padding: var(--space-xs) var(--space-sm); border-radius: 12px; background: var(--color-cool-soft); font-size: var(--text-sm); }
 .bar { height: 3px; border-radius: 2px; background: color-mix(in oklab, var(--color-cool) 25%, transparent); overflow: hidden; }
@@ -255,3 +257,13 @@ button, a, label, input, select { touch-action: manipulation; }
 .demo-bar .wordmark { color: var(--color-muted); }
 .demo-bar .btn { min-height: 32px; padding: 0 var(--space-sm); font-size: var(--text-sm); }
 .chat--demo .chat-head { padding-top: var(--space-sm); }
+
+/* live line figures (Figure.tsx): the still picture holds the space, the live stage sits exactly on it */
+:where(.hl) { display: block; width: fit-content; } /* zero weight: a layout class on the same element (.ops-figure) wins */
+.hl-box { position: relative; display: block; }
+.hl-stage {
+  position: absolute; touch-action: pan-y; --hairline-stroke: 1.1;
+  --hairline-plate: var(--color-paper-2); --hairline-hi: var(--color-ink); --hairline-mid: var(--color-rule-2); --hairline-lo: var(--color-rule);
+  --hairline-edge: color-mix(in oklab, var(--color-muted) 60%, var(--color-rule-2));
+}
+.hl--live img { visibility: hidden; }

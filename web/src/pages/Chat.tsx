@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError, type Chat as ChatData, type Lang, type Pending } from "../api";
 import { WORDS, dateLabel, htmlLang, isDemo, onLink, timeOf, usePoll } from "../lib";
+import { Figure } from "../Figure";
 
 // base: how many customer messages the server had when this one was sent
 type Outbox = { text: string; failed: boolean; base: number; kind?: "offline" | "server" } | null;
@@ -70,7 +71,7 @@ export default function Chat({ id }: { id: string }) {
   if (missing) return (
     <main className="chat gone" lang={htmlLang(L)}>
       <header className="chat-head"><div><h1>{w.help}</h1></div></header>
-      <div className="figure"><img src="/figures/rerouted.svg" alt="" width="180" height="127" /><h2>{w.missingTitle}</h2><p>{w.missingBody}</p></div>
+      <div className="figure"><Figure name="rerouted" width={180} height={127} /><h2>{w.missingTitle}</h2><p>{w.missingBody}</p></div>
     </main>
   );
   if (!chat) return <main className="chat"><p className="loading" role="status">…</p></main>;
@@ -128,7 +129,7 @@ export default function Chat({ id }: { id: string }) {
         )}
         {saving && <li className="working">{w.working}<span className="bar" aria-hidden="true" /></li>}
         {chat.state === "resolved" && (
-          <li className="confirm confirm--done fade-in"><img src="/figures/calendar.svg" alt="" width="84" height="77" /><h2>{w.done}</h2></li>
+          <li className="confirm confirm--done fade-in"><Figure name="calendar" width={84} height={77} /><h2>{w.done}</h2></li>
         )}
       </ol>
 
