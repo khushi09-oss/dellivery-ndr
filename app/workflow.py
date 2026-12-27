@@ -15,7 +15,7 @@ from datetime import date
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from app import agent, db, vault
+from app import agent, db, llm, vault
 from app.slots import date_for, now_ist, problem
 from app.tms import TMS, TMSRejected, TMSUnavailable
 from app.tms.ratelimit import key_hash
@@ -116,7 +116,7 @@ def handle(conversation_id: str, text: str) -> list[str]:
         conn.row_factory = dict_row
         with conn.transaction():
             conv = conn.execute(
-                """SELECT c.*, s.brand, s.city, s.reason_code, s.phone_hash
+                """SELECT c.*, s.brand, s.city, s.reason_code, s.phone_hash, s.customer_first_name
                    FROM conversations c JOIN shipments s USING (awb) WHERE c.id = %s FOR UPDATE OF c""",
                 (cid,),
             ).fetchone()
@@ -132,8 +132,8 @@ def handle(conversation_id: str, text: str) -> list[str]:
     return replies
 
 
-def _decide(conn, conv: dict, text: str) -> Turn:
-    lang = agent.reply_language(text, conv["language"])
+def _decide(conn, conv: dict, text: str, from_model: bool = False) -> Turn:
+    lang = conv["language"] if from_model else agent.reply_language(text, conv["language"])
     if lang != conv["language"]:
         conn.execute("UPDATE conversations SET language = %s WHERE id = %s", (lang, conv["id"]))
         conv["language"] = lang
@@ -217,8 +217,39 @@ def _decide(conn, conv: dict, text: str) -> Turn:
             return Turn([say("ask_day_slot")], "Still wants the order")
         if answer == "no":
             return _propose(conn, conv, {"type": "rto", "reason": "Customer no longer wants the order"}, lang)
+    # The rules found nothing: ask the model. Never while a proposal waits for yes/no (only the customer's own words
+    # confirm a write), and never for an address: not in address chats, not while one is collected, not address-like.
+    if not from_model and llm.enabled() and state != "confirming" and conv["reason_code"] != "ADDRESS_ISSUE" and (
+            draft.get("type") != "address" and not (address["landmark"] or agent.HOUSE_WORD.search(text))):
+        turn = _ask_model(conn, conv, text, draft, now)
+        if turn:
+            return turn
     question = say("ask_address" if draft.get("type") == "address" else agent.reason_question(conv["reason_code"]))
     return Turn([f"{say('redirect')} {question}"], "Off-topic or unclear")
+
+
+ASKING = {  # what we last asked, in plain English, for the model
+    "COD_NOT_READY": "whether to pay online, take cash delivery on another day and slot, or return the order",
+    "CUSTOMER_REFUSED": "whether they still want the order",
+}
+
+
+def _ask_model(conn, conv: dict, text: str, draft: dict, now) -> Turn | None:
+    """The model's answer, handled like the customer's own words: still a proposal that needs their yes."""
+    if draft.get("type") == "reattempt":
+        asking = "a day and time slot for another delivery"
+    else:
+        asking = ASKING.get(conv["reason_code"], "a day and time slot for another delivery")
+    answer, usage = llm.understand(text, reason=conv["reason_code"], asking=asking, name=conv["customer_first_name"],
+                                   weekday=now.weekday())
+    if usage:  # tokens and cost only, never the text
+        conn.execute("INSERT INTO model_calls (conversation_id, tokens_in, tokens_out, cost_inr) VALUES (%s, %s, %s, %s)",
+                     (conv["id"], usage["tokens_in"], usage["tokens_out"], usage["cost_inr"]))
+    words = llm.as_words(answer) if answer else None
+    if not words:
+        return None
+    turn = _decide(conn, conv, words, from_model=True)
+    return Turn(turn.replies, f"AI read: {words}; {turn.intent}", turn.action)
 
 
 def _changes(pending, day_offset, slot, address, now) -> bool:

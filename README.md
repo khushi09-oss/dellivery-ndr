@@ -64,7 +64,7 @@ cd web && npm ci && npm run dev                                  # website; /api
 ## Tests
 
 ```bash
-uv run --env-file .env pytest -q        # 346 tests; needs the local Postgres above (never a remote one)
+uv run --env-file .env pytest -q        # 354 tests; needs the local Postgres above (never a remote one)
 cd web && npm run check && npm run build
 ```
 
@@ -79,10 +79,12 @@ cd web && npm run check && npm run build
   - all the flows above, in four languages;
   - the test hooks;
   - the ops console: filters, chat, timeline, takeover, metrics;
-  - the reminder / new-NDR job, run every 15 minutes by Vercel Schedules, with GitHub Actions as a backup.
-- **Not built yet:**
-  - **Model fallback:** for now, replies are understood by rules only, so unusual wording gets the question asked again instead of an answer.
-  - **Cost per rescue:** the metric exists but shows ₹0, because no model is called yet.
+  - the reminder / new-NDR job, run every 15 minutes by Vercel Schedules, with GitHub Actions as a backup;
+  - **model fallback** (Gemini 3.5 Flash-Lite, on when `LLM_API_KEY` is set): only for a message the rules can't read.
+    - Numbers and the customer's name are masked first. STOP, abuse, addresses and yes/no answers to a proposal never reach it, so it can never confirm a write.
+    - Its answer must be one of a fixed list, and it is handled like the customer's own words, so every write still needs their yes.
+    - If it is slow (over 8 s) or fails, the customer gets the question again, as without it.
+  - **cost per rescue:** model tokens are recorded and priced at the paid-tier list price ($0.30 / $2.50 per 1M tokens in / out, ₹90 per $). We run on the free tier, which charges nothing. Over the 300 sample chats the rules read all but 4 messages: 4 calls, about ₹0.05 in all.
 - **Known risks and limits:** see [docs/design.md](docs/design.md#known-risks-accepted-for-the-pilot).
 
 ## Docs

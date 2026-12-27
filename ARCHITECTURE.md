@@ -21,7 +21,7 @@ flowchart LR
     workflow --> agent[agent.py<br/>rules in 4 languages]
     workflow --> slots[slots.py<br/>IST dates]
     workflow --> tms[app/tms/<br/>client + rate limiter]
-    agent -.-> llm[[model fallback<br/>not built]]
+    workflow -.-> llm[llm.py<br/>Gemini fallback,<br/>masked text only]
   end
 
   workflow --> db[(Postgres / Neon)]
@@ -72,13 +72,15 @@ Schema changes only add things, so rolling back to an older deploy loses no data
 
 | Choice | Why | Cost |
 |---|---|---|
-| Rules first, model only as a fallback | Free, fast and predictable. STOP and addresses never leave the server | Unusual wording is missed until the fallback exists |
+| Rules first, model only as a fallback | Free, fast and predictable. STOP and addresses never leave the server | Half-understood messages (a day but an unknown time) still get the question again |
 | Poll the TMS feed, no webhook | The webhook drops events | First contact can take up to ~30 min on the free timer |
 | Rate limiter and locks in Postgres | Serverless instances share no memory | One extra small query per TMS call |
 | Check the shipment after a lost write | The TMS sometimes loses the response to a write that succeeded | One extra read when that happens |
 | One Vercel function plus Neon, free tiers | No domain or servers to look after until the end of January | Schedules every 15 min at best; 300 s per request |
 
-## Not built yet
+## Model fallback (`app/llm.py`)
 
-- **Model fallback:** for replies the rules can't read, with names and numbers masked before the call. Its output would only ever be a proposal that code checks.
-- **Recording model cost**, so the console's cost per rescue becomes real. It shows ₹0 today.
+- Called only when the rules find nothing in a message, at most once per message. Never for STOP, abuse, addresses (address chats, an address being collected, address-like text), and never while a proposal waits for yes/no: only the customer's own words confirm a write.
+- Sends the message with every digit turned into `#` and the customer's first name replaced, plus the NDR reason and what we last asked.
+- The reply must be JSON from a fixed list (reattempt with day and slot, return, pay online, yes, no, discount, unclear). It is turned into words the rules read ("wednesday afternoon", "return it") and handled like the customer's own words, so it can only lead to a proposal that needs a yes.
+- Tokens per call go to `model_calls` (no text), which the console's cost per rescue sums.
