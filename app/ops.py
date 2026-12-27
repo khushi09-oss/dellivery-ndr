@@ -5,6 +5,11 @@ from app import db
 from app.workflow import NotFound, _event, _message, parse_id
 
 ATTENTION = """CASE WHEN c.state = 'failed' THEN 'write_unknown' WHEN c.state = 'human' THEN 'desk_active'
+    WHEN c.state = 'writing' AND EXISTS (SELECT 1 FROM actions a WHERE a.conversation_id = c.id AND a.status = 'pending'
+        AND a.created_at < now() - interval '10 minutes') THEN 'write_unknown'
+    WHEN c.state = 'resolved' AND EXISTS (SELECT 1 FROM events e WHERE e.conversation_id = c.id AND e.type = 'CHANGE_REQUESTED'
+        AND NOT EXISTS (SELECT 1 FROM events h WHERE h.conversation_id = c.id AND h.type = 'HANDBACK' AND h.id > e.id))
+    THEN 'change_requested'
     WHEN c.state IN ('contacted', 'collecting', 'confirming') AND c.reminded_at < now() - interval '2 hours'
         AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.sender = 'customer'
                         AND m.at > c.reminded_at)

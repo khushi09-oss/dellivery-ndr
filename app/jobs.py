@@ -23,6 +23,7 @@ def run() -> dict | None:
         return {
             "reminded": _remind(),  # database only, so it never waits behind a slow TMS
             "opt_outs_retried": _retry_opt_outs(deadline),
+            "writes_resumed": _resume_writes(deadline),
             "started": _poll(key, deadline) if key else 0,
         }
 
@@ -73,8 +74,27 @@ def _retry_opt_outs(deadline: float) -> int:
     return tried
 
 
+def _resume_writes(deadline: float) -> int:
+    """Chats whose write was confirmed but cut off (state 'writing' for minutes): finish it with the same key."""
+    with db.connect() as conn:
+        rows = conn.execute(
+            """SELECT DISTINCT c.id FROM conversations c JOIN actions a ON a.conversation_id = c.id
+               WHERE c.state = 'writing' AND a.status = 'pending' AND a.type <> 'opt_out'
+                 AND a.created_at < now() - interval '2 minutes' LIMIT 20"""
+        ).fetchall()
+    done = 0
+    for (cid,) in rows:
+        if time.monotonic() > deadline:
+            break
+        workflow.resume(str(cid))
+        done += 1
+    return done
+
+
 def _poll(key: str, deadline: float) -> int:
-    """Start a chat for each new NDR. Reads from the last page back, stopping at a page with nothing new."""
+    """Start a chat for each new NDR. Reads from the last page back, stopping at a page with nothing from the last
+    24 hours. A page that fails ends this run; the next run reads it again (stopping at a page with nothing *new*
+    would skip the older pages a failed run never reached)."""
     tms = workflow.make_tms(key)
     first = tms.ndr_page(1)
     cutoff = datetime.now(timezone.utc) - NEW_WINDOW
@@ -82,15 +102,17 @@ def _poll(key: str, deadline: float) -> int:
     for page in range(max(1, math.ceil(first["total"] / first["per_page"])), 0, -1):
         if time.monotonic() > deadline:
             break
-        ndrs = (first if page == 1 else tms.ndr_page(page))["data"]
+        try:
+            ndrs = (first if page == 1 else tms.ndr_page(page))["data"]
+        except TMSUnavailable:
+            break
         recent = [n for n in ndrs if not n.get("attempted_at") or datetime.fromisoformat(n["attempted_at"]) > cutoff]
         with db.connect() as conn:
             known = {r[0] for r in conn.execute("SELECT ndr_id FROM shipments WHERE ndr_id = ANY(%s)",
                                                 ([n["ndr_id"] for n in recent],))}
-        new = [n for n in recent if n["ndr_id"] not in known]
-        if not new:
+        if not recent:
             break
-        for ndr in new:
+        for ndr in (n for n in recent if n["ndr_id"] not in known):
             workflow.open_conversation(ndr, key, "live")
             started += 1
     return started

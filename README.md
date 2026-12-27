@@ -8,7 +8,7 @@ When a cash-on-delivery parcel can't be delivered, the courier files an NDR (non
 
 1. Open the live link. Pick a failure reason and a language, then start a chat. This creates a fresh NDR in our sandbox and opens the customer's chat.
 2. Reply as the customer, by tapping a button or typing ("kal shaam", "600020 ke paas", "STOP").
-3. Open **Console** with the passcode shown on the start page. You'll see the chat, its timeline, and the metrics. You can take over and hand back.
+3. Open **Console**. No login needed: it signs in with the public demo passcode, which is also shown on the start page. You'll see the chat, its timeline, and the metrics. You can take over and hand back.
 
 ## What it handles
 
@@ -23,7 +23,7 @@ When a cash-on-delivery parcel can't be delivered, the courier files an NDR (non
 | Abuse | Polite close with the support contact, no write |
 | Off-topic / discount or refund requests | Steered back to the delivery; no promises |
 
-Nothing is written without the customer's yes to the exact details shown, except an opt-out. Every write carries a stored Idempotency-Key. If the TMS loses the response to a write, the app checks the shipment before trying again (see [ARCHITECTURE.md](ARCHITECTURE.md)).
+Nothing is written without the customer's yes to the exact details shown, except an opt-out. A question, or repeating the request, is never taken as the yes. Every write carries a stored Idempotency-Key. If the TMS loses the response to a write, the app checks the shipment before trying again (see [ARCHITECTURE.md](ARCHITECTURE.md)).
 
 ## Test hooks (for graders)
 
@@ -58,13 +58,15 @@ cd web && npm ci && npm run dev                                  # website; /api
 - `OPS_PASSWORD`: the console passcode.
 - `ENABLE_EVAL_API=true` to turn on the test hooks.
 - `SUPPORT_CONTACT` (optional).
+- `LLM_API_KEY` (optional): a Gemini API key for the model fallback.
+- `JOB_SECRET` / `CRON_SECRET`: passwords for `POST /api/jobs/run` (GitHub Actions and Vercel Schedules).
 
 `cd web && npm run dev:mock` runs the website alone, with a built-in fake API.
 
 ## Tests
 
 ```bash
-uv run --env-file .env pytest -q        # 359 tests; needs the local Postgres above (never a remote one)
+uv run --env-file .env pytest -q        # 380 tests; needs the local Postgres above (never a remote one)
 cd web && npm run check && npm run build
 ```
 
@@ -85,7 +87,14 @@ cd web && npm run check && npm run build
     - Its answer must be one of a fixed list, and it is handled like the customer's own words, so every write still needs their yes.
     - If it is slow (over 8 s) or fails, the customer gets the question again, as without it.
   - **cost per rescue:** model tokens are recorded and priced at the paid-tier list price ($0.30 / $2.50 per 1M tokens in / out, ₹90 per $). We run on the free tier, which charges nothing. Over the 300 sample chats the rules read all but 4 messages: 4 calls, about ₹0.05 in all.
+- **Fixed after an outside review (27 Dec):** ordinary messages that led to wrong writes ("why return it? I want it" wrote a return; "cash on delivery band karo" opted out), double bookings from two chats on one shipment, writes cut off by a crash, and NDRs the job could skip after a failed page. Each example is a test in `tests/test_wrong_actions.py`.
 - **Known risks and limits:** see [docs/design.md](docs/design.md#known-risks-accepted-for-the-pilot).
+
+## AI usage log
+
+- **Building it:** I used Claude Code (Anthropic's coding agent) in two sessions: one for the backend, tests and docs, one for the web UI. I set the requirements and made the product decisions, for example: offer a return after two bad pincodes, contact only NDRs from the last 24 hours, let test chats ignore earlier STOPs. Claude proposed plans, wrote the code and tests, and ran the checks. Every change went through a pull request with CI, and I approved each push and merge.
+- **Inside the product:** Gemini 3.5 Flash-Lite, only as a fallback for messages the rules can't read. It gets masked text, picks from a fixed list of answers, and never writes to the TMS.
+- **Not AI:** dates, slot rules, TMS writes and the safety rules (STOP, no promises) are plain code, covered by 380 tests.
 
 ## Docs
 

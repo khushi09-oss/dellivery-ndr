@@ -47,14 +47,14 @@ WEEKDAYS = [
     ["thursday", "thu", "thurs", "guruvar", "guruwar", "veervar", "veerwar", "गुरुवार", "வியாழன்"],
     ["friday", "fri", "shukravar", "shukrawar", "शुक्रवार", "வெள்ளி"],
     ["saturday", "sat", "shanivar", "shaniwar", "शनिवार", "சனி"],
-    ["sunday", "sun", "ravivar", "raviwar", "itwar", "रविवार", "ஞாயிறு"],
+    ["sunday", "ravivar", "raviwar", "itwar", "रविवार", "ஞாயிறு"],
 ]
 # "not tomorrow", "don't cancel", "kal nahi", "ऑनलाइन नहीं", "நாளை வேண்டாம்": the word next to these is not what is wanted.
 # English and "mat" come before the word they cancel; Hindi, Hinglish and Tamil negations usually come after it.
 NOT_BEFORE = ["not", "don't", "dont", "do not", "never", "can't", "cant", "cannot", "won't", "wont", "mat", "मत"]
 NOT_AFTER = ["nahi", "nahin", "mat", "नहीं", "नही", "मत", "வேண்டாம்", "இல்லை", "முடியாது"]
 # A day can also be ruled out by being busy or away until then: "busy tomorrow", "travelling till wednesday".
-DAY_NOT_BEFORE = NOT_BEFORE + ["busy", "till", "until", "upto", "except", "no one", "nobody"]
+DAY_NOT_BEFORE = NOT_BEFORE + ["busy", "till", "until", "upto", "except", "no one", "nobody", "cancel", "instead of"]  # "cancel the morning one"
 DAY_NOT_AFTER = NOT_AFTER + ["busy", "tak", "तक", "வரை"]
 CLAUSE_END = re.compile(r"[,.;!?।]")
 LIST_JOIN = {"or", "and", "nor", "ya", "aur", "या", "और", "அல்லது"}
@@ -118,8 +118,21 @@ def parse_day_slot(text: str, today_weekday: int | None = None) -> tuple[int | N
     return day, slot or _slot_for_clock(t)
 
 
+# A yes that contains a "no" word: "no problem, go ahead", "koi baat nahi".
+YES_DESPITE_NO = ["no problem", "no issue", "no issues", "no worries", "not a problem", "koi baat nahi", "koi baat nahin",
+                  "koi dikkat nahi", "koi problem nahi", "कोई बात नहीं", "कोई दिक्कत नहीं", "பரவாயில்லை"]
+
+
+def is_question(text: str) -> bool:
+    """A question is never an answer to "Shall I confirm?": "ok but will the same boy come?" is not a yes."""
+    return "?" in text or re.match(r"\W*(why|what|how|which|who|kyun|kyu|kya|kaise|kaun|क्यों|क्या|कैसे|ஏன்|என்ன)\b", text.lower()) is not None
+
+
 def yes_no(text: str) -> str | None:
     t = text.lower()
+    if any(_has(t, w) for w in YES_DESPITE_NO):
+        t = re.sub("|".join(re.escape(w) for w in YES_DESPITE_NO), " ", t)
+        return "no" if any(_has(t, w) for w in NO) else "yes"
     if any(_has(t, w) for w in NO):  # "nahi, sahi nahi hai" is a no
         return "no"
     if any(_has(t, w) for w in YES):
@@ -223,6 +236,18 @@ TEXTS = {
         "hi": "आपकी डिलीवरी {date}, {slot} के लिए बुक है।",
         "ta": "உங்கள் டெலிவரி {date}, {slot} க்கு பதிவு செய்யப்பட்டுள்ளது.",
     },
+    "change_to_desk": {
+        "en": "Your order was already updated with the courier. I have asked our desk to help you change it; they will reply here.",
+        "hinglish": "Aapka order courier ke saath update ho chuka hai. Badalne ke liye maine hamari desk team ko bata diya hai, woh yahin reply karenge.",
+        "hi": "आपका ऑर्डर कूरियर के साथ अपडेट हो चुका है। इसे बदलने के लिए मैंने हमारी डेस्क टीम को बता दिया है, वे यहीं जवाब देंगे।",
+        "ta": "உங்கள் ஆர்டர் ஏற்கனவே கூரியருடன் புதுப்பிக்கப்பட்டது. மாற்ற எங்கள் குழுவிடம் சொல்லியிருக்கிறேன்; அவர்கள் இங்கே பதில் அளிப்பார்கள்.",
+    },
+    "already_updated": {
+        "en": "This order was already updated in another chat, so nothing more was changed.",
+        "hinglish": "Yeh order pehle hi doosri chat mein update ho chuka hai, isliye kuch aur nahi badla.",
+        "hi": "यह ऑर्डर पहले ही दूसरी चैट में अपडेट हो चुका है, इसलिए और कुछ नहीं बदला गया।",
+        "ta": "இந்த ஆர்டர் ஏற்கனவே வேறு உரையாடலில் புதுப்பிக்கப்பட்டது, அதனால் வேறு எதுவும் மாற்றப்படவில்லை.",
+    },
     "what_change": {
         "en": "No problem. Which day and time suits you?",
         "hinglish": "Koi baat nahi. Kaunsa din aur time theek rahega?",
@@ -284,18 +309,23 @@ def opener(reason_code: str, lang: str, name: str, brand: str) -> str:
     return say(key, lang, name=name, brand=brand)
 
 
+# "band karo" (stop it) is STOP only when it is about the messages: "cash on delivery band karo" is about paying.
+MESSAGES_BAND = r"\bband kar.*\b(messages?|msgs?|sms|whatsapp)\b|\b(messages?|msgs?|sms|whatsapp)\b.*\bband kar"
+# Complaints ("worst service", "delivery boy is useless") are abuse only when said to us: "you are useless".
+COMPLAINT = ["useless", "worst", "nonsense", "rubbish", "wasting my time", "bekaar", "bakwas", "बेकार", "बकवास", "घटिया",
+             "பயனற்ற", "மோசமான"]
+AT_US = ["you", "u", "tum", "tu", "aap", "तुम", "तू", "आप", "நீங்கள்", "நீ"]
+
 # Intents that override whatever the conversation was doing, checked in this order.
 # Latin phrases match whole words; Devanagari and Tamil phrases match as written.
 INTENTS = [
-    ("opt_out", [r"^\W*stop\W*$", r"^\W*unsubscribe\W*$", "stop messag", "stop send", "stop text", "stop contact",
-                 "stop bhej", "bhejna band", "band karo", "opt out", "message mat", "msg mat",
+    ("opt_out", [r"^\W*(please\W+)?stop(\W+please)?\W*$", r"^\W*unsubscribe\W*$", "stop messag", "stop send", "stop text", "stop contact",
+                 "stop bhej", "bhejna band", r"^\W*(ab\W+)?band karo\W*$", MESSAGES_BAND, "opt out", "message mat", "msg mat",
                  "don't message me", "dont message me", "do not message me", "don't text me", "dont text me",
                  "do not text me", "don't contact me", "dont contact me", "do not contact me", "no more message",
                  "मैसेज मत", "संदेश मत", "मैसेज बंद", "செய்தி அனுப்ப வேண்டாம்", "நிறுத்துங்கள்", "நிறுத்து"]),
-    ("abuse", ["idiot", "stupid", "useless", "worst", "go to hell", "nonsense", "bloody", "shut up", "rubbish",
-               "wasting my time", "pagal", "bekaar", "bakwas", "dimaag mat", "ullu", "gadha", "kamina",
-               "pareshan mat", "बेकार", "पागल", "बकवास", "बेवकूफ", "घटिया", "परेशान मत",
-               "பயனற்ற", "தொல்லை", "முட்டாள்", "மோசமான"]),
+    ("abuse", ["idiot", "stupid", "go to hell", "bloody", "shut up", "pagal", "dimaag mat", "ullu", "gadha", "kamina",
+               "pareshan mat", "पागल", "बेवकूफ", "परेशान मत", "தொல்லை", "முட்டாள்"] + COMPLAINT),
     ("discount", ["discount", "refund", "cashback", "for free", "free delivery", "free mein", r"\d+\s*% off",
                   "chhoot", "chhut", "paise wapas", "paisa wapas", "छूट", "रिफंड", "डिस्काउंट", "पैसे वापस",
                   "தள்ளுபடி", "ரீஃபண்ட்", "இலவசம்", "இலவச"]),
@@ -322,6 +352,12 @@ def _wanted(text: str, name: str, phrase: str) -> bool:
     m = _search(text, phrase)
     if m is None:
         return False
+    if name == "abuse" and phrase in COMPLAINT and not any(_has(text, w) for w in AT_US):
+        return False
+    if name == "prepaid" and re.search(r"\b(order(ed)?|bought|purchased|kharida)\b(\s+\S+){0,2}\s*$", text[:m.start()]):
+        return False  # "I ordered this online" says how they shopped, not how they will pay
+    if name == "rto" and re.match(r"\s+(to\s+)?(pay|cash|cod)\b", text[m.end():]):
+        return False  # "I don't want to pay cash" is about paying, not about the order
     if name in ("rto", "prepaid"):  # "don't cancel", "not online", "online nahi"; "don't want" carries its own "not"
         return not _said_with_not(text, m.start(), m.end(), NOT_BEFORE, NOT_AFTER)
     return True
@@ -330,6 +366,20 @@ def _wanted(text: str, name: str, phrase: str) -> bool:
 def detect_intent(text: str) -> str | None:
     t = " ".join(text.lower().split())
     return next((name for name, phrases in INTENTS if any(_wanted(t, name, p) for p in phrases)), None)
+
+
+NOT_WANT = ["don't want", "dont want", "do not want", "no longer want", "nahi chahiye", "nahin chahiye", "नहीं चाहिए",
+            "வேண்டாம்"]
+KEEP = ["i want it", "i still want", "i need it", "want the order", "want my order", "mujhe chahiye", "chahiye mujhe",
+        "मुझे चाहिए", "எனக்கு வேண்டும்"]
+
+
+def keeps_order(text: str) -> bool:
+    """ "why return it? I want it": the customer still wants the order, whatever words about returning it contain."""
+    t = " ".join(text.lower().split())
+    if any(_has(t, w) for w in NOT_WANT):  # "nahi chahiye mujhe" holds "chahiye mujhe"
+        return False
+    return any(_has(t, w) and not _said_with_not(t, t.find(w), t.find(w) + len(w), NOT_BEFORE, NOT_AFTER) for w in KEEP)
 
 
 # Addresses are read here, on our server, so they never go to a third-party model.

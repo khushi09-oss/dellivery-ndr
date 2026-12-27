@@ -243,6 +243,7 @@ function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () =>
 
       <div className="banners">
       {d.attention_reason === "write_unknown" && <p className="banner"><strong>Courier save unclear.</strong> The update may not be booked. Take over and confirm with {who}.</p>}
+      {d.attention_reason === "change_requested" && <p className="banner"><strong>Wants to change a finished update.</strong> The courier was already updated. Take over to help {who}.</p>}
       {d.attention_reason === "no_reply" && <p className="banner"><strong>No reply after the reminder.</strong> A message from a person often gets an answer.</p>}
       {mine && <p className="banner"><strong>You are replying to {who}.</strong> The assistant is paused until you hand back.</p>}
       {d.read_only && <p className="banner banner--quiet">The graders’ automated test is running here. You can watch, but not reply.</p>}

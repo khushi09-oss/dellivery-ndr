@@ -3,7 +3,7 @@
 export type Lang = "en" | "hinglish" | "hi" | "ta";
 export type ReasonCode = "CUSTOMER_NOT_REACHABLE" | "FUTURE_DELIVERY_REQUESTED" | "ADDRESS_ISSUE" | "COD_NOT_READY" | "CUSTOMER_REFUSED";
 export type State = "contacted" | "collecting" | "confirming" | "writing" | "resolved" | "failed" | "human" | "closed" | "opted_out";
-export type AttentionReason = "no_reply" | "write_unknown" | "desk_active" | null;
+export type AttentionReason = "no_reply" | "write_unknown" | "desk_active" | "change_requested" | null;
 export type Sender = "customer" | "agent" | "desk" | "system";
 
 export interface Message { id: string; sender: Sender; text: string; at: string; intent?: string }
