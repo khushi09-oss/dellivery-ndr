@@ -55,7 +55,7 @@ NOT_BEFORE = ["not", "don't", "dont", "do not", "never", "can't", "cant", "canno
 NOT_AFTER = ["nahi", "nahin", "mat", "नहीं", "नही", "मत", "வேண்டாம்", "இல்லை", "முடியாது"]
 # A day can also be ruled out by being busy or away until then: "busy tomorrow", "travelling till wednesday".
 DAY_NOT_BEFORE = NOT_BEFORE + ["busy", "till", "until", "upto", "except", "no one", "nobody", "cancel", "instead of"]  # "cancel the morning one"
-DAY_NOT_AFTER = NOT_AFTER + ["busy", "tak", "तक", "வரை"]
+DAY_NOT_AFTER = NOT_AFTER + ["busy", "tak", "तक", "வரை", "cancel", "रद्द", "ரத்து"]  # "subah wala cancel karo", "सुबह वाला रद्द करो"
 CLAUSE_END = re.compile(r"[,.;!?।]")
 LIST_JOIN = {"or", "and", "nor", "ya", "aur", "या", "और", "அல்லது"}
 # "6 pm", "2:30pm", "10 baje", "2 बजे". Only with am/pm/baje, so house numbers and pincodes are never read as times.
