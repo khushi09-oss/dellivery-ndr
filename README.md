@@ -64,7 +64,7 @@ cd web && npm ci && npm run dev                                  # website; /api
 ## Tests
 
 ```bash
-uv run --env-file .env pytest -q        # 358 tests; needs the local Postgres above (never a remote one)
+uv run --env-file .env pytest -q        # 359 tests; needs the local Postgres above (never a remote one)
 cd web && npm run check && npm run build
 ```
 

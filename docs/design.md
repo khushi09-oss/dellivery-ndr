@@ -12,7 +12,7 @@ Implemented in `app/workflow.py`. The API contract for the UI is in docs/api.md.
 
 ## Understanding replies (rules, in `app/agent.py`)
 Checked in this order, in en/hinglish/hi/ta, before any model call:
-1. STOP (a bare "stop", or phrases like "stop messaging", "message mat bhejo"): opt out at once, one acknowledgement, never message that phone again. Works in every state except an already closed or human-handled chat.
+1. STOP (a bare "stop", or phrases like "stop messaging", "message mat bhejo"): opt out at once, one acknowledgement, never message in that chat again, and for real (`live`) conversations never message that phone again. Works in every state except an already closed or human-handled chat.
 2. Abuse: close politely with `SUPPORT_CONTACT` (env, a neutral default; we never invent a contact). Not if the same message also gives a day, slot or pincode: then the answer is handled instead.
 3. Discount, refund or free delivery: no promise; offer a re-attempt or a return. No write.
 4. Return to brand (RTO) or switch to prepaid: proposed, then written after one yes. Saying it again counts as the yes. Not when negated: "don't cancel", "not online", "online nahi".
@@ -82,7 +82,7 @@ Releases: every pull request gets a Vercel Preview, and `.github/workflows/test.
 - Reminders go out at any hour. "No reply" is worked out when the console asks, so there is no HANDED_TO_OPS event for it.
 - No dependency vulnerability scan yet (`pip-audit` is not installed).
 - The demo is public: anyone can create up to 200 sandbox conversations a day, and anyone with the (public) ops passcode can see chat links and type into demo chats. Sandbox data only. A chat takes at most 60 customer messages.
-- Demo conversations ignore earlier opt-outs, because the sandbox gives every created NDR the same phone number (probed 23 Dec 2026).
+- Demo and test-hook (eval) conversations ignore STOPs from earlier chats, because the sandbox gives every NDR it creates the same phone number (probed 23 Dec 2026, confirmed 27 Dec with a fresh tenant): a graders' STOP test would otherwise silence the rest of their run. STOP still ends its own chat and opts that shipment out in the TMS. Only `live` conversations block the phone number across shipments.
 - Reply rules are keyword lists. The 300 samples score 300/300 in `scripts/eval_samples.py` against the fake TMS, and our own 35 messy messages (`scripts/messy_cases.jsonl`) score 34/35, but the graders will use other wording; the model fallback reads messages the rules miss entirely, but not half-understood ones ("wednesday after lunch": the day is read, the time is asked again). The free tier allows a limited number of calls a day; past it, the customer gets the question again. Negation is read only next to the word (3 words before, 4 after, same clause), so a far-away "not" can still be missed; every proposal is read back for a yes first.
 - Any `/api/*` path without a route answers 404, including a wrong method on a real path (not 405).
 - If the TMS rejects an address for a reason other than the pincode, the customer is still asked to recheck the pincode.

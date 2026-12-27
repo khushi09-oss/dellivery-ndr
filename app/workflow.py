@@ -84,9 +84,10 @@ def open_conversation(ndr: dict, tms_api_key: str, source: str, language: str | 
              ndr.get("attempted_at"), ndr.get("payment_mode"), ndr.get("cod_amount"), ndr["address"].get("city"),
              first_name, vault.mask_phone(phone) if phone else None, phone_hash),
         )
-        # Demo customers are made up, and the sandbox gives them all one phone number: an earlier demo STOP must not
-        # silence every later demo. Graders' and real conversations keep STOP permanent.
-        opted_out = source != "demo" and phone_hash and conn.execute(
+        # The sandbox gives every NDR it creates one phone number, so an earlier STOP in a demo or test-hook chat must not
+        # silence every later one (a graders' STOP test would mute the rest of their run). STOP still ends its own chat
+        # and opts that shipment out in the TMS. Real ("live") conversations keep STOP permanent for the phone number.
+        opted_out = source == "live" and phone_hash and conn.execute(
             "SELECT 1 FROM opt_outs WHERE tenant = %s AND phone_hash = %s", (key_hash(tms_api_key), phone_hash)
         ).fetchone()
         conn.execute(

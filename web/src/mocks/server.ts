@@ -25,7 +25,7 @@ function seed(): Conv[] {
     ...o,
   });
   const m = (sender: Message["sender"], text: string, min: number, intent?: string): Message => ({ id: mid(), sender, text, at: ago(min), ...(intent ? { intent } : {}) });
-  const e = (type: string, detail: string, min: number): TimelineEvent => ({ type, detail, at: ago(min) });
+  const e = (type: string, detail: string, min: number): TimelineEvent => ({ type, detail: detail || null, at: ago(min) });
   return [
     base({
       conversation_id: "c-rahul", customer_first_name: "Rahul", language: "en", state: "failed", brand: "Snitch",
@@ -137,7 +137,7 @@ function setAttention(c: Conv) {
 /** The assistant's turn, the way the real agent is meant to behave, in small. */
 function agentTurn(c: Conv, text: string) {
   const L = c.language, say = (t: string) => c.messages.push({ id: mid(), sender: "agent", text: t, at: now() });
-  const ev = (type: string, detail: string) => c.timeline.push({ type, detail, at: now() });
+  const ev = (type: string, detail: string) => c.timeline.push({ type, detail: detail || null, at: now() }); // like the server: no note is null
   const me: Message = { id: mid(), sender: "customer", text, at: now() };
   c.messages.push(me);
   if (c.attention_reason === "no_reply") c.attention_reason = null;
@@ -296,7 +296,7 @@ export async function mockFetch(method: string, path: string, body: unknown): Pr
       const r = mutate(cid, (c) => {
         if (c.read_only) return "ro";
         if (action !== "handback" && ["writing", "closed", "opted_out"].includes(c.state)) return `state:${c.state}`;
-        const ev = (type: string, detail: string) => c.timeline.push({ type, detail, at: now() });
+        const ev = (type: string, detail: string) => c.timeline.push({ type, detail: detail || null, at: now() }); // like the server: no note is null
         const take = () => { if (c.state !== "human") { c.before_takeover = c.state; c.state = "human"; ev("TAKEOVER", ""); } };
         if (action === "takeover") take();
         if (action === "messages") { take(); c.messages.push({ id: mid(), sender: "desk", text, at: now() }); ev("DESK_MESSAGE", ""); }
