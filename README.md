@@ -105,3 +105,7 @@ cd web && npm run check && npm run build
 - [docs/api.md](docs/api.md): the API contract.
 - [docs/ux/flows.md](docs/ux/flows.md): the screens.
 - [docs/plan.md](docs/plan.md): the build plan.
+
+## Third-party notices
+
+- The moving line figures use the Hairline kernel (MIT, © 2026 Lucas Marques). Its licence is at [web/public/hairline/LICENSE.txt](web/public/hairline/LICENSE.txt).
