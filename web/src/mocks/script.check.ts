@@ -1,6 +1,6 @@
 // Every chip the mock offers, in every language and on every weekday, must be understood as its own action
 // and never land on a Sunday. Run: npm run check
-import { bookable, chips, dayChips, yesNo, parse, weekday } from "./script.ts";
+import { bookable, chips, dayChips, yesNo, parse, weekday, cityOf } from "./script.ts";
 const langs = ["en", "hinglish", "hi", "ta"] as const;
 let bad = 0;
 const want = (label: string, ok: boolean, what: string) => { if (!ok) { bad++; console.log("NOT UNDERSTOOD", label, "->", what); } };
@@ -34,6 +34,7 @@ for (let d = 0; d < 7; d++) {
 const en = (iso: string) => chips("en", "CUSTOMER_NOT_REACHABLE", Date.parse(iso))!.map((q) => q.label).join(" | ");
 want(en("2026-12-25T06:00:00Z"), en("2026-12-25T06:00:00Z") === "Tomorrow morning | Tomorrow evening | Monday morning", "Friday's chips");
 want(en("2026-12-26T06:00:00Z"), en("2026-12-26T06:00:00Z") === "Day after tomorrow morning | Day after tomorrow evening | Tuesday morning", "Saturday's chips");
+for (const [pin, city] of [["560038", "Bengaluru"], ["400001", "Mumbai"], ["400701", ""], ["110001", "Delhi"], ["641901", ""]]) want(`${pin} -> ${cityOf(pin)}`, cityOf(pin) === city, "pincode city like agent.PIN_CITY");
 
 console.log(bad ? `${bad} problems` : "every chip in 4 languages, on every weekday, is understood, never a Sunday, value == label");
 if (bad) throw new Error(`${bad} chips not understood`);

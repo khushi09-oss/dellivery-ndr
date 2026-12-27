@@ -82,6 +82,10 @@ export const bookable = (now = Date.now()) => [1, 2, 3].filter((n) => weekday(is
 const dayWord = (L: Lang, n: number, now = Date.now()) => n === 1 ? T(L, "tomorrow") : n === 2 ? T(L, "dayAfterTmr") : WEEKDAYS[L][weekday(ist(n, now))];
 export const dayChips = (L: Lang, now = Date.now()) => bookable(now).map((n) => qt(dayWord(L, n, now)));
 
+// like the server (agent.PIN_CITY): a few big cities we know for sure from the pincode
+const PIN_CITY: Record<string, string> = { "110": "Delhi", "4000": "Mumbai", "4001": "Mumbai", "560": "Bengaluru", "600": "Chennai", "700": "Kolkata", "500": "Hyderabad", "380": "Ahmedabad" };
+export const cityOf = (pin: string) => PIN_CITY[pin.slice(0, 4)] ?? PIN_CITY[pin.slice(0, 3)] ?? "";
+
 export function chips(L: Lang, reason: ReasonCode, now = Date.now()): QuickReply[] | null {
   if (reason === "ADDRESS_ISSUE") return null;
   const [d1, d2] = bookable(now).map((n) => dayWord(L, n, now));

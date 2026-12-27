@@ -36,7 +36,7 @@ Chips are shortcuts only; typing always works. Label and sent text are the same,
 ### Read-back (confirm) cards
 The agent's message asks the question; the card under it only lists the details and the two buttons, with no heading of its own (screen readers hear it named "Shall I confirm this?"), so the chat never asks twice.
 - Re-attempt: Day "Thu, 24 Dec", Time "Morning". Date computed by the server in IST.
-- Address: house/flat line, landmark, city, pincode. The city is the one written just before the pincode, else the shipment's. Unserviceable pincode: ask again, no read-back. From the second one, the reply also offers to send the order back ("return it"), so nobody is stuck; still no quick replies.
+- Address: house/flat line, landmark, city, pincode. The city is the one written just before the pincode; else the pincode's city when it starts like a big city we know (110 Delhi, 4000/4001 Mumbai, 560 Bengaluru, 600 Chennai, 700 Kolkata, 500 Hyderabad, 380 Ahmedabad), so 560038 reads "Bengaluru 560038"; else the shipment's. Unserviceable pincode: ask again, no read-back. From the second one, the reply also offers to send the order back ("return it"), so nobody is stuck; still no quick replies.
 - Prepaid: "We'll switch this to online payment. The courier will send a payment link." No amounts promised beyond the order's COD value.
 - Return: a fixed "Return to seller" line in the chat's language (the server's reason note is for ops only). Asked once, no arguing.
 - After Yes: "Updating the courier" with a thin progress bar while the server saves, then the done card with a calendar figure.

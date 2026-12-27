@@ -154,7 +154,7 @@ function Readback({ p, L }: { p: Pending; L: Lang }) {
   const rows: [string, string][] =
     p.type === "reattempt" ? [[f.date, dateLabel(p.date, L)], [f.slot, WORDS[L].slots[p.slot]]]
     : p.type === "address" ? [[f.address, [p.line1, p.city].filter(Boolean).join(", ")], ...(p.landmark ? [[f.landmark, p.landmark] as [string, string]] : []), [f.pincode, p.pincode]]
-    : p.type === "prepaid" ? [[f.payment, "UPI / card"]]
+    : p.type === "prepaid" ? [[f.payment, WORDS[L].payWay]]
     : [[f.rto, WORDS[L].returnLine]]; // reason is an internal note for the courier, never shown
   return <dl>{rows.map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
 }
