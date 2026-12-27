@@ -193,8 +193,7 @@ legend { margin-bottom: var(--space-xs); font-weight: 500; }
   .banner { margin-inline: var(--space-md); }
   .ops-composer { padding-inline: var(--space-md); }
 }
-.banners { display: grid; gap: var(--space-xs); }
-.banners:empty { display: none; }
+.banners { display: grid; gap: var(--space-xs); } /* stays a grid row even when empty (0 px), so the thread keeps the stretchy row */
 .mobile-only { display: none; }
 @media (max-width: 52rem) { .mobile-only { display: inline-flex; } }
 .topbar .wordmark, .topbar .sample { white-space: nowrap; }
