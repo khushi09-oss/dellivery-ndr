@@ -50,6 +50,7 @@ def test_yes_no(text, want):
     ("I was not at home, please come tomorrow evening", "en"),
     ("discount milega kya?", "hinglish"),  # a question in Hinglish, with none of the words above
     ("parcel kab aayega bataiye", "hinglish"),
+    ("office khatam hone ke baad aa jana", "hinglish"),
     ("Can I pay online instead?", "en"),
     ("ok", None),            # too short to tell: keep the current language
     ("Yes, correct", None),

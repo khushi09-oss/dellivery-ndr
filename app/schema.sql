@@ -87,3 +87,14 @@ ALTER TABLE conversations ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS state_before_desk text;
 -- When the one reminder went out (app/jobs.py). Still silent 2 hours later = the desk's ("no_reply").
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS reminded_at timestamptz;
+
+-- Calls to the fallback model, for cost per rescue. Tokens and cost only: no message text.
+CREATE TABLE IF NOT EXISTS model_calls (
+    id bigserial PRIMARY KEY,
+    conversation_id uuid NOT NULL REFERENCES conversations (id),
+    tokens_in int NOT NULL,
+    tokens_out int NOT NULL,
+    cost_inr numeric NOT NULL,      -- at the paid-tier list price; the free tier charges nothing
+    at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS model_calls_conversation ON model_calls (conversation_id);

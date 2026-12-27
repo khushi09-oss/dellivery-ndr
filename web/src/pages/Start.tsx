@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, MOCK, type Lang, type ReasonCode } from "../api";
-import { LANGS, REASONS, navigate, onLink } from "../lib";
+import { LANGS, REASONS, markDemo, navigate, onLink } from "../lib";
 
 const LANG_LABELS: Record<Lang, { label: string; lang?: string }> = {
   en: { label: "English" }, hinglish: { label: "Hinglish" }, hi: { label: "हिंदी", lang: "hi" }, ta: { label: "தமிழ்", lang: "ta" },
@@ -21,6 +21,7 @@ export default function Start() {
     setBusy(true); setError("");
     try {
       const { conversation_id } = await api.startDemo(reason, lang);
+      markDemo(conversation_id);
       navigate(`/chat/${encodeURIComponent(conversation_id)}`);
     } catch (err) {
       setBusy(false);

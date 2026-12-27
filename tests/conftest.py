@@ -22,3 +22,9 @@ def test_database():
 
     db.migrate()
     yield
+
+
+@pytest.fixture(autouse=True)
+def no_real_model(monkeypatch):
+    """Tests never call the real model, even when .env holds a key; test_llm sets a fake one."""
+    monkeypatch.delenv("LLM_API_KEY", raising=False)

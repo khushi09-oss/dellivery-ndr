@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError, type Chat as ChatData, type Lang, type Pending } from "../api";
-import { WORDS, dateLabel, htmlLang, timeOf, usePoll } from "../lib";
+import { WORDS, dateLabel, htmlLang, isDemo, onLink, timeOf, usePoll } from "../lib";
 
 // base: how many customer messages the server had when this one was sent
 type Outbox = { text: string; failed: boolean; base: number; kind?: "offline" | "server" } | null;
@@ -11,6 +11,7 @@ const stored = (c: ChatData | null, o: NonNullable<Outbox>) =>
 
 export default function Chat({ id }: { id: string }) {
   const [chat, setChat] = useState<ChatData | null>(null);
+  const demo = isDemo(id); // started from the demo page in this browser
   const [missing, setMissing] = useState(false);
   const [outbox, setOutbox] = useState<Outbox>(null);
   const [draft, setDraft] = useState("");
@@ -82,7 +83,16 @@ export default function Chat({ id }: { id: string }) {
   const firstDesk = chat.messages.findIndex((m) => m.sender === "desk");
 
   return (
-    <main className="chat" lang={htmlLang(L)}>
+    <main className={`chat${demo ? " chat--demo" : ""}`} lang={htmlLang(L)}>
+      {demo && (
+        // the judge's way back to the start page and on to the console; not part of the customer's chat
+        <nav className="demo-bar" lang="en" aria-label="Demo">
+          <a className="wordmark" href="/" onClick={onLink}><img src="/logo.svg" alt="" width="18" height="18" /><span>Demo</span></a>
+          <span className="spacer" />
+          <a className="linkish" href="/" onClick={onLink}>New chat</a>
+          <a className="btn" href={`/console?c=${encodeURIComponent(id)}`} onClick={onLink}>See it in the console</a>
+        </nav>
+      )}
       <header className="chat-head">
         <div><h1>{w.title.replace("{brand}", chat.brand)}</h1><p>{w.help}</p></div>
       </header>

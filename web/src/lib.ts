@@ -8,6 +8,11 @@ export function navigate(to: string) {
   history.pushState(null, "", to);
   dispatchEvent(new PopStateEvent("popstate"));
 }
+/** Chats this browser started on the demo page: only those show the demo bar (a real customer never sees console links). */
+const DEMO_KEY = "ndr-demo-chats";
+const demoIds = (): string[] => { try { return JSON.parse(localStorage.getItem(DEMO_KEY) ?? "[]"); } catch { return []; } };
+export const markDemo = (id: string) => { try { localStorage.setItem(DEMO_KEY, JSON.stringify([id, ...demoIds().filter((x) => x !== id)].slice(0, 20))); } catch { /* private mode: no bar, the chat still works */ } };
+export const isDemo = (id: string) => demoIds().includes(id);
 /** A plain link that navigates in place, and still opens in a new tab with a modifier key. */
 export const onLink = (e: React.MouseEvent<HTMLAnchorElement>) => {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;

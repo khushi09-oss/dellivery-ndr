@@ -193,14 +193,13 @@ legend { margin-bottom: var(--space-xs); font-weight: 500; }
   .banner { margin-inline: var(--space-md); }
   .ops-composer { padding-inline: var(--space-md); }
 }
-.banners { display: grid; gap: var(--space-xs); }
-.banners:empty { display: none; }
+.banners { display: grid; gap: var(--space-xs); } /* stays a grid row even when empty (0 px), so the thread keeps the stretchy row */
 .mobile-only { display: none; }
 @media (max-width: 52rem) { .mobile-only { display: inline-flex; } }
 .topbar .wordmark, .topbar .sample { white-space: nowrap; }
 .funnel thead .num { font-family: var(--font-body); }
 @media (max-width: 52rem) {
-  .topbar .sample { display: none; }
+  .topbar .sample, .topbar .to-start { display: none; } /* the logo still links to the start page */
   .topbar .wm-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .nav-tabs a { padding: 0 var(--space-xs); }
 }
@@ -248,3 +247,11 @@ button, a, label, input, select { touch-action: manipulation; }
 /* shown only for the address demo; empty takes no room */
 .start-hint { font-size: var(--text-sm); margin-top: var(--space-xs); }
 .start-hint:empty { margin: 0; }
+
+/* demo bar: the judge's way out of a demo chat, above the customer's own header */
+.chat--demo { grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
+.demo-bar { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-2xs) var(--space-sm) var(--space-2xs) var(--space-md); padding-top: max(var(--space-2xs), env(safe-area-inset-top)); background: var(--color-paper-3); border-bottom: var(--rule-hair) solid var(--color-rule); font-size: var(--text-sm); }
+.demo-bar .spacer { flex: 1; }
+.demo-bar .wordmark { color: var(--color-muted); }
+.demo-bar .btn { min-height: 32px; padding: 0 var(--space-sm); font-size: var(--text-sm); }
+.chat--demo .chat-head { padding-top: var(--space-sm); }

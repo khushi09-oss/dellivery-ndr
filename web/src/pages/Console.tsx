@@ -25,6 +25,7 @@ export default function Console({ tab }: { tab: Tab }) {
         </nav>
         <span className="spacer" />
         {MOCK && <span className="quiet sample">Sample data</span>}
+        <a className="linkish to-start" href="/" onClick={onLink}>Try as customer</a>
       </header>
       {tab === "metrics"
         ? <Metrics filters={filters} onAuthError={onAuthError} />
@@ -37,6 +38,14 @@ function Login({ onDone }: { onDone: () => void }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // the demo server already shows its passcode on the start page: use it, so nobody copies it by hand
+  const [trying, setTrying] = useState(true);
+  useEffect(() => {
+    let live = true;
+    api.demoInfo().then((d) => d.ops_passcode ? api.login(d.ops_passcode).then(() => { if (live) onDone(); }) : Promise.reject(new Error("no demo passcode")))
+      .catch(() => { if (live) setTrying(false); });
+    return () => { live = false; };
+  }, []);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy || !code.trim()) return;
@@ -45,6 +54,7 @@ function Login({ onDone }: { onDone: () => void }) {
     catch (err) { setError(err instanceof ApiError && err.status === 401 ? "That passcode didn’t work. Check it on the start page and try again." : "Couldn’t reach the server. Try again in a moment."); }
     finally { setBusy(false); }
   }
+  if (trying) return <p className="loading" role="status">Opening the console…</p>;
   return (
     <main className="start start--narrow">
       <header className="brand"><img src="/logo.svg" alt="" width="28" height="28" /><span>NDR Rescue</span><span className="quiet">for Dellivery</span></header>
@@ -66,7 +76,8 @@ function Login({ onDone }: { onDone: () => void }) {
 /* ---------- conversations ---------- */
 
 function Conversations({ filters, setFilters, onAuthError }: { filters: Filters; setFilters: (f: Filters) => void; onAuthError: (e: unknown) => void }) {
-  const [view, setView] = useState<"needs" | "all">("needs");
+  // a link from a demo chat opens that chat, so show it in the list too
+  const [view, setView] = useState<"needs" | "all">(() => new URLSearchParams(location.search).get("c") ? "all" : "needs");
   const [showFilters, setShowFilters] = useState(false);
   const [items, setItems] = useState<ListItem[] | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -296,7 +307,7 @@ function Metrics({ filters, onAuthError }: { filters: Filters; onAuthError: (e: 
       </table>
       <dl className="kv">
         <div><dt>Median time to resolve</dt><dd className="measured">{m.median_minutes_to_resolve === null ? "–" : m.median_minutes_to_resolve < 1 ? "Under 1 min" : `${count(Math.round(m.median_minutes_to_resolve))} min`}</dd></div>
-        <div><dt>Cost per rescue<span className="note">AI spend divided by rescued parcels ({inr(m.cost_inr_total)} in all)</span></dt><dd className="measured">{m.cost_per_rescue_inr === null ? "–" : inr(m.cost_per_rescue_inr)}</dd></div>
+        <div><dt>Cost per rescue<span className="note">AI spend divided by rescued parcels ({inr(m.cost_inr_total)} in all, at Gemini paid-tier list price)</span></dt><dd className="measured">{m.cost_per_rescue_inr === null ? "–" : inr(m.cost_per_rescue_inr)}</dd></div>
       </dl>
     </main>
   );

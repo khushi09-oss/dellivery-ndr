@@ -62,23 +62,25 @@ def metrics(state=None, reason_code=None, brand=None, language=None, needs_atten
                            EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.sender = 'agent') AS contacted,
                            EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.sender = 'customer') AS replied,
                            {DONE.format("'reattempt', 'address', 'prepaid'")} AS rescued,
-                           {DONE.format("'rto'")} AS returned
+                           {DONE.format("'rto'")} AS returned,
+                           (SELECT coalesce(sum(mc.cost_inr), 0) FROM model_calls mc WHERE mc.conversation_id = c.id) AS cost
                     FROM conversations c JOIN shipments s USING (awb) WHERE {FILTERS})
                 SELECT count(*) FILTER (WHERE contacted) AS contacted,
                        count(*) FILTER (WHERE replied) AS replied,
                        count(*) FILTER (WHERE rescued OR returned OR (contacted AND state = 'opted_out')) AS resolved,
                        count(*) FILTER (WHERE rescued) AS rescued,
                        percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM resolved_at - created_at) / 60)
-                           FILTER (WHERE resolved_at IS NOT NULL) AS median_minutes
+                           FILTER (WHERE resolved_at IS NOT NULL) AS median_minutes,
+                       coalesce(sum(cost), 0) AS cost
                 FROM f""",
             _filters(state, reason_code, brand, language, needs_attention),
         ).fetchone()
-    cost = 0  # ponytail: no model calls yet, so no spend; the LLM fallback will record and sum it
+    cost = float(m.pop("cost"))  # model calls, at the paid-tier list price (app/llm.py)
     median = m.pop("median_minutes")
     return m | {
         "rescued_pct": m["rescued"] / m["contacted"] if m["contacted"] else 0,
         "median_minutes_to_resolve": round(median) if median is not None else None,
-        "cost_inr_total": cost,
+        "cost_inr_total": round(cost, 4),
         "cost_per_rescue_inr": round(cost / m["rescued"], 2) if m["rescued"] else None,
     }
 
