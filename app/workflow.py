@@ -180,7 +180,10 @@ def _decide(conn, conv: dict, text: str, from_model: bool = False) -> Turn:
             (cid,),
         ).fetchone()
         day_offset, slot = agent.parse_day_slot(text, now_ist().weekday())
-        if done and (intent in ("rto", "prepaid") or day_offset is not None or slot or agent.parse_address(text)["pincode"]):
+        booked = done["payload"] if done and done["payload"]["type"] == "reattempt" else {}
+        new_day = day_offset is not None and date_for(day_offset, now_ist()).isoformat() != booked.get("date")
+        new_slot = slot is not None and slot != booked.get("slot")  # "see you tomorrow evening then" is not a change
+        if done and (intent in ("rto", "prepaid") or new_day or new_slot or agent.parse_address(text)["pincode"]):
             # A change after the TMS was updated ("cancel it", "make it Friday") is a second write: the desk decides.
             _event(conn, awb, cid, "CHANGE_REQUESTED", "customer asked to change a finished update")
             return Turn([say("change_to_desk")], "Wants to change a finished update: sent to the desk")

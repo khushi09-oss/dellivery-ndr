@@ -167,3 +167,14 @@ def test_an_insult_about_the_courier_is_not_abuse(fake):
     for text in ["the courier is an idiot", "courier wala pagal hai kya", "bloody hell, i was home!"]:
         cid, _ = talk(fake, "CUSTOMER_NOT_REACHABLE", text)
         assert state(cid) != "closed", text
+
+
+def test_cancelling_one_slot_for_another_in_hindi(fake):
+    cid, _ = talk(fake, "CUSTOMER_NOT_REACHABLE", "सुबह वाला रद्द करो, कल शाम को आना", "हाँ")
+    assert fake.shipments[workflow_awb(cid)]["next_attempt"]["slot"] == "evening"
+
+
+def test_repeating_the_booked_slot_is_not_a_change(fake):
+    cid, replies = talk(fake, "CUSTOMER_NOT_REACHABLE", "tomorrow evening", "yes", "see you tomorrow evening then")
+    assert "desk" not in replies[-1][0].lower()
+    assert next(r["attention_reason"] for r in ops.conversations() if r["conversation_id"] == cid) is None

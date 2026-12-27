@@ -169,7 +169,7 @@ const nameOf = (n: string | null | undefined) => n?.trim() || "Customer";
 const EVENT_TEXT: Record<string, string> = {
   NDR_RECEIVED: "Delivery failed", FIRST_MESSAGE_SENT: "First message sent", PROPOSAL_MADE: "Proposed", CONFIRMED: "Customer confirmed",
   WRITE_SENT: "Sent to the courier", WRITE_OK: "Courier updated", WRITE_REJECTED: "Courier rejected the update", WRITE_UNKNOWN: "Courier didn’t answer clearly",
-  WRITE_RECONCILED: "Courier update confirmed", REMINDER_SENT: "Reminder sent", HANDED_TO_OPS: "Handed to the desk", TAKEOVER: "Taken over",
+  WRITE_RECONCILED: "Courier update confirmed", REMINDER_SENT: "Reminder sent", HANDED_TO_OPS: "Handed to the desk", CHANGE_REQUESTED: "Desk asked to help", DUPLICATE_SKIPPED: "Not sent: another chat already did this", TAKEOVER: "Taken over",
   HANDBACK: "Handed back", DESK_MESSAGE: "", OPTED_OUT: "Customer stopped messages", CLOSED: "Chat closed",
 };
 /** The step's name, then the server's short note; a reason code becomes its plain name. */
@@ -180,7 +180,7 @@ const eventLine = (e: TimelineEvent) => {
     : note.replace(/^reattempt (\d{4}-\d{2}-\d{2})\b ?/, (_, ymd: string) => `re-attempt on ${dateLabel(ymd, "en")}, `).replace(/, $/, "");
   return [EVENT_TEXT[e.type] || e.type, detail].filter(Boolean).join(": ");
 };
-const eventTone = (t: string) => (["WRITE_UNKNOWN", "WRITE_REJECTED", "HANDED_TO_OPS"].includes(t) ? "bad" : ["WRITE_OK", "WRITE_RECONCILED"].includes(t) ? "ok" : ["TAKEOVER", "HANDBACK"].includes(t) ? "person" : "");
+const eventTone = (t: string) => (["WRITE_UNKNOWN", "WRITE_REJECTED", "HANDED_TO_OPS", "CHANGE_REQUESTED"].includes(t) ? "bad" : ["WRITE_OK", "WRITE_RECONCILED"].includes(t) ? "ok" : ["TAKEOVER", "HANDBACK"].includes(t) ? "person" : "");
 
 function Conversation({ id, onClose, onAuthError }: { id: string; onClose: () => void; onAuthError: (e: unknown) => void }) {
   const [d, setD] = useState<Detail | null>(null);
