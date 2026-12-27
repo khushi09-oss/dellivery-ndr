@@ -362,7 +362,8 @@ def _wanted(text: str, name: str, phrase: str) -> bool:
     if name == "rto" and re.match(r"\s+(to\s+)?(pay|cash|cod)\b", text[m.end():]):
         return False  # "I don't want to pay cash" is about paying, not about the order
     if name in ("rto", "prepaid"):  # "don't cancel", "not online", "online nahi"; "don't want" carries its own "not"
-        return not _said_with_not(text, m.start(), m.end(), NOT_BEFORE, NOT_AFTER)
+        extra = ["no"] if name == "prepaid" else []  # "no online, only cash"; but "no, I don't want it" is still a return
+        return not _said_with_not(text, m.start(), m.end(), NOT_BEFORE + extra, NOT_AFTER)
     return True
 
 
@@ -443,7 +444,7 @@ def parse_address(text: str) -> dict:
             if not start:
                 continue
             chunk = chunk[start.start():]
-        line.append(chunk.strip(" ."))
+        line.append(re.sub(r"\s+not\s+\S+$", "", chunk.strip(" ."), flags=re.I))  # "flat 21 not 12": keep the correction only
     if line:
         found["line1"] = ", ".join(line)
     return found

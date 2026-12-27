@@ -178,3 +178,14 @@ def test_repeating_the_booked_slot_is_not_a_change(fake):
     cid, replies = talk(fake, "CUSTOMER_NOT_REACHABLE", "tomorrow evening", "yes", "see you tomorrow evening then")
     assert "desk" not in replies[-1][0].lower()
     assert next(r["attention_reason"] for r in ops.conversations() if r["conversation_id"] == cid) is None
+
+
+def test_no_online_is_not_paying_online(fake):
+    cid, _ = talk(fake, "COD_NOT_READY", "no online, only cash")
+    assert state(cid) != "confirming" and written(fake) == []
+
+
+def test_a_corrected_house_number_keeps_the_correction_words_out_of_the_address(fake):
+    talk(fake, "ADDRESS_ISSUE", "Flat 12, 3rd cross, near Metro, 560038", "no, flat 21 not 12", "yes")
+    [address] = [w for w in writes(fake) if w.url.path.endswith("/address")]
+    assert "not" not in address.content.decode()

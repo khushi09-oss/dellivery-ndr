@@ -66,7 +66,7 @@ cd web && npm ci && npm run dev                                  # website; /api
 ## Tests
 
 ```bash
-uv run --env-file .env pytest -q        # 383 tests; needs the local Postgres above (never a remote one)
+uv run --env-file .env pytest -q        # 389 tests; needs the local Postgres above (never a remote one)
 cd web && npm run check && npm run build
 ```
 
@@ -94,7 +94,7 @@ cd web && npm run check && npm run build
 
 - **Building it:** I used Claude Code (Anthropic's coding agent) in two sessions: one for the backend, tests and docs, one for the web UI. I set the requirements and made the product decisions, for example: offer a return after two bad pincodes, contact only NDRs from the last 24 hours, let test chats ignore earlier STOPs. Claude proposed plans, wrote the code and tests, and ran the checks. Every change went through a pull request with CI, and I approved each push and merge.
 - **Inside the product:** Gemini 3.5 Flash-Lite, only as a fallback for messages the rules can't read. It gets masked text, picks from a fixed list of answers, and never writes to the TMS.
-- **Not AI:** dates, slot rules, TMS writes and the safety rules (STOP, no promises) are plain code, covered by 383 tests.
+- **Not AI:** dates, slot rules, TMS writes and the safety rules (STOP, no promises) are plain code, covered by 389 tests.
 
 ## Docs
 

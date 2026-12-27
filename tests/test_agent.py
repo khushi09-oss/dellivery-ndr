@@ -72,6 +72,10 @@ def test_detect_language(text, want):
     ("worst service ever", None),  # a complaint, not abuse: only said to us ("you are useless") does it close the chat
     ("delivery boy is useless", None),
     ("you people are useless", "abuse"),
+    ("no I don't want it", "rto"),
+    ("no just return it", "rto"),
+    ("no online, only cash", None),
+    ("no cash, online", "prepaid"),
     ("Pagal ho kya", "abuse"),
     ("तुम लोग बेकार हो", "abuse"),
     ("நீங்கள் பயனற்றவர்கள்", "abuse"),
