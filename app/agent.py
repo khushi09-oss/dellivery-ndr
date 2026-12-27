@@ -311,10 +311,12 @@ def opener(reason_code: str, lang: str, name: str, brand: str) -> str:
 
 # "band karo" (stop it) is STOP only when it is about the messages: "cash on delivery band karo" is about paying.
 MESSAGES_BAND = r"\bband kar.*\b(messages?|msgs?|sms|whatsapp)\b|\b(messages?|msgs?|sms|whatsapp)\b.*\bband kar"
-# Complaints ("worst service", "delivery boy is useless") are abuse only when said to us: "you are useless".
+# Insults and complaints close the chat only when said to us ("you are useless", "tum log pagal ho") or when the message is
+# nothing but the insult ("idiots!"). "The courier is an idiot" or "worst service" is an angry customer we can still help.
+ALWAYS_ABUSE = ["go to hell", "shut up", "dimaag mat", "pareshan mat", "परेशान मत", "தொல்லை"]
 COMPLAINT = ["useless", "worst", "nonsense", "rubbish", "wasting my time", "bekaar", "bakwas", "बेकार", "बकवास", "घटिया",
              "பயனற்ற", "மோசமான"]
-AT_US = ["you", "u", "tum", "tu", "aap", "तुम", "तू", "आप", "நீங்கள்", "நீ"]
+AT_US = ["you", "u", "tum", "tu", "aap", "ho", "tumne", "aapne", "तुम", "तू", "आप", "हो", "நீங்கள்", "நீ"]  # "pagal ho kya": "ho" is "are you"
 
 # Intents that override whatever the conversation was doing, checked in this order.
 # Latin phrases match whole words; Devanagari and Tamil phrases match as written.
@@ -352,7 +354,8 @@ def _wanted(text: str, name: str, phrase: str) -> bool:
     m = _search(text, phrase)
     if m is None:
         return False
-    if name == "abuse" and phrase in COMPLAINT and not any(_has(text, w) for w in AT_US):
+    if name == "abuse" and phrase not in ALWAYS_ABUSE and not any(_has(text, w) for w in AT_US) and (
+            phrase in COMPLAINT or len(text.split()) > 3):  # complaints need "you"; a bare insult ("idiots!") does not
         return False
     if name == "prepaid" and re.search(r"\b(order(ed)?|bought|purchased|kharida)\b(\s+\S+){0,2}\s*$", text[:m.start()]):
         return False  # "I ordered this online" says how they shopped, not how they will pay
