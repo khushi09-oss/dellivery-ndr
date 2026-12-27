@@ -90,6 +90,7 @@ cd web && npm run check && npm run build
 ## Docs
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): how it fits together.
+- [docs/discovery.md](docs/discovery.md): users, today's process, success metrics, scope and risks.
 - [docs/PRD.md](docs/PRD.md): what it must do.
 - [docs/design.md](docs/design.md): the detailed design and risks.
 - [docs/api.md](docs/api.md): the API contract.

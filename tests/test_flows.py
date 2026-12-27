@@ -7,7 +7,7 @@ from app import agent, workflow
 from app.slots import IST
 from app.tms import TMS
 from tests.fake_tms import BASE, FakeTMS
-from tests.test_eval_api import client, row, say, start, state, writes
+from tests.test_eval_api import row, say, start, state, writes
 
 MON_10AM = datetime(2026, 12, 21, 10, 0, tzinfo=IST)
 
