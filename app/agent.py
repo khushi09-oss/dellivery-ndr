@@ -27,7 +27,10 @@ YES = ["yes", "yeah", "yep", "yup", "sure", "go ahead", "please do", "haan", "ha
 NO = ["no", "nope", "nahi", "nahin", "galat", "wrong", "नहीं", "नही", "गलत", "இல்லை", "வேண்டாம்"]
 HINGLISH = {"hai", "hain", "nahi", "nahin", "haan", "kal", "parso", "aaj", "subah", "shaam", "dopahar", "theek",
             "sahi", "karo", "kar", "bhej", "bhejo", "ghar", "mein", "main", "mujhe", "mera", "meri", "aap", "ji",
-            "tha", "thi", "ko", "ka", "ki", "se", "wala", "chahiye", "galat", "paas", "bhai"}
+            "tha", "thi", "ko", "ka", "ki", "se", "wala", "chahiye", "galat", "paas", "bhai",
+            # question and filler words, so "discount milega kya?" keeps a Hinglish chat in Hinglish
+            "kya", "kab", "kaise", "kyun", "kyu", "milega", "milegi", "hoga", "hogi", "aayega", "aayegi", "bhi", "aur",
+            "abhi", "wapas", "karna", "karunga", "dunga", "accha", "acha", "achha", "kuch", "kitna", "bataiye", "batao"}
 
 
 def _has(text: str, word: str) -> bool:
@@ -341,6 +344,17 @@ PIN_LABEL = re.compile(r"(?i)(?:\b(?:pin\s*code|pincode|pin)\b(?:\s+(?:is|hai|nu
 CITY = re.compile(r"[^\s\d!-/:-@\[-`{-~।]{3,}(?:\s+[^\s\d!-/:-@\[-`{-~।]{3,}){0,2}")
 NOT_CITY = HINGLISH | {"the", "and", "but", "sorry", "please", "here", "this", "new", "address", "correct", "actually", "yes",
                        "pin", "pincode", "code"}
+
+
+# ponytail: a few big cities whose pincodes start this way; anything else falls back to the shipment's city.
+# Mumbai only from 4000/4001: Thane and Navi Mumbai share "400". A full pincode directory would replace this.
+PIN_CITY = {"110": "Delhi", "4000": "Mumbai", "4001": "Mumbai", "560": "Bengaluru", "600": "Chennai", "700": "Kolkata",
+            "500": "Hyderabad", "380": "Ahmedabad"}
+
+
+def city_of(pincode: str) -> str | None:
+    """The city a pincode is in, when it is one we know for sure."""
+    return PIN_CITY.get(pincode[:4]) or PIN_CITY.get(pincode[:3])
 
 
 def parse_address(text: str) -> dict:

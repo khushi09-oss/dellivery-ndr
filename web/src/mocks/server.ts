@@ -1,7 +1,7 @@
 // An in-browser stand-in for the API in docs/api.md, for `npm run dev:mock` until the backend serves it.
 // Sample people and parcels only. The store lives in localStorage so the chat and the console share it across tabs.
 import type { Detail, Lang, ListItem, Message, Pending, QuickReply, ReasonCode, State, TimelineEvent } from "../api";
-import { T, OPENERS, chips, dayChips, weekday, yesNo, parse, pendingIntent, doneText } from "./script";
+import { T, OPENERS, chips, dayChips, weekday, yesNo, parse, pendingIntent, doneText, cityOf } from "./script";
 
 interface Conv extends Detail {
   brand: string;
@@ -186,7 +186,7 @@ function agentTurn(c: Conv, text: string) {
       me.intent = `Address with pincode ${p.pincode}: not serviceable`;
       say(T(L, again ? "badPinAgain" : "badPin", { pin: p.pincode })); c.state = "collecting"; c.quick_replies = null; return;
     }
-    return propose({ type: "address", line1: p.rest || "—", landmark: p.landmark ?? "", city: "", pincode: p.pincode });
+    return propose({ type: "address", line1: p.rest || "—", landmark: p.landmark ?? "", city: cityOf(p.pincode), pincode: p.pincode });
   }
   if (p.newDay && !p.date) {
     me.intent = "Wants a new day"; c.state = "collecting";

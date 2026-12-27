@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 import pytest
 
-from app import workflow
+from app import agent, workflow
 from app.slots import IST
 from app.tms import TMS
 from tests.fake_tms import BASE, FakeTMS
@@ -34,12 +34,17 @@ def written(fake, kind):
 
 # Address
 
-def test_address_is_confirmed_then_written_with_city_from_the_shipment(fake):
-    awb, cid, _ = chat(fake, "ADDRESS_ISSUE", "Flat 12B, Rose Villa, MG Road, opposite City Mall, 560001")
+def test_address_is_confirmed_then_written_with_the_city_of_its_pincode(fake):
+    awb, cid, _ = chat(fake, "ADDRESS_ISSUE", "Flat 12B, Rose Villa, MG Road, opposite City Mall, 560001")  # shipment: Mumbai
     assert fake.applied == [] and state(cid) == "confirming"
     say(cid, "yes")
-    assert written(fake, "address") == [{"line1": "Flat 12B, Rose Villa, MG Road", "landmark": "City Mall", "city": "Mumbai", "pincode": "560001"}]
+    assert written(fake, "address") == [{"line1": "Flat 12B, Rose Villa, MG Road", "landmark": "City Mall", "city": "Bengaluru", "pincode": "560001"}]
     assert state(cid) == "resolved"
+
+
+def test_address_with_a_pincode_we_cannot_place_keeps_the_shipment_city(fake):
+    awb, cid, _ = chat(fake, "ADDRESS_ISSUE", "Flat 12B, Rose Villa, MG Road, opposite City Mall, 248001", "yes")
+    assert written(fake, "address")[0]["city"] == "Mumbai"
 
 
 def test_address_in_another_city_keeps_the_chat_language_and_shows_the_city(fake):
@@ -58,7 +63,7 @@ def test_yes_with_a_different_city_is_a_change_not_a_confirmation(fake):
 
 def test_read_back_shows_the_city_that_will_be_written(fake):
     awb, cid, replies = chat(fake, "ADDRESS_ISSUE", "Flat 12B, Rose Villa, MG Road, opposite City Mall, 560001")
-    assert "Mumbai" in replies[0][0]
+    assert "Bengaluru 560001" in replies[0][0] and "Mumbai" not in replies[0][0]  # never a Mumbai city with a Bengaluru pincode
 
 
 def test_five_digit_pincode_is_refused_and_the_correction_is_used(fake):
@@ -211,6 +216,12 @@ def test_discount_request_gets_no_promise_and_no_write(fake):
     assert writes(fake) == []
     reply = replies[0][0].lower()
     assert "discount" in reply and state(cid) == "contacted"
+
+
+def test_hinglish_question_keeps_a_hinglish_chat_in_hinglish(fake):
+    awb, cid, replies = chat(fake, "CUSTOMER_REFUSED", "bhai order hai ya nahi", "discount milega kya?")
+    assert replies[1] == [agent.say("no_promise", "hinglish")]
+    assert row("SELECT language FROM conversations WHERE id = %s", cid)[0] == "hinglish"
 
 
 def test_off_topic_is_steered_back_without_writing(fake):

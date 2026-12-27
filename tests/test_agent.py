@@ -48,6 +48,9 @@ def test_yes_no(text, want):
     ("कल शाम को आइए", "hi"),
     ("Main bahar tha, parso subah aa jaana", "hinglish"),
     ("I was not at home, please come tomorrow evening", "en"),
+    ("discount milega kya?", "hinglish"),  # a question in Hinglish, with none of the words above
+    ("parcel kab aayega bataiye", "hinglish"),
+    ("Can I pay online instead?", "en"),
     ("ok", None),            # too short to tell: keep the current language
     ("Yes, correct", None),
 ])
@@ -292,8 +295,18 @@ def test_no_buttons_where_typing_is_needed_or_the_chat_is_over():
     ("H.No 45, Gali 3, Shiv mandir ke paas", "hi", "hi"),
     ("Please deliver it tomorrow evening", "ta", "en"),  # a real sentence in another language still switches
     ("kal shaam bhej do bhai", "en", "hinglish"),
+    ("discount milega kya?", "hinglish", "hinglish"),  # a Hinglish chat does not flip to English
     ("நாளை மாலை", "en", "ta"),  # a script change always switches, address or not
     ("ok", "hi", "hi"),
 ])
 def test_reply_language(text, current, want):
     assert agent.reply_language(text, current) == want
+
+
+@pytest.mark.parametrize("pincode, city", [
+    ("560038", "Bengaluru"), ("600020", "Chennai"), ("110001", "Delhi"), ("400013", "Mumbai"),
+    ("400601", None),  # Thane shares Mumbai's first three digits: not guessed
+    ("248001", None),  # a city we do not list
+])
+def test_city_known_from_the_pincode(pincode, city):
+    assert agent.city_of(pincode) == city

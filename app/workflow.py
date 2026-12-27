@@ -282,7 +282,9 @@ def _address(conn, conv, draft, found, say) -> Turn:
         _save(conn, conv["id"], "collecting", draft, None)
         return Turn([say(f"ask_{missing}")], f"Address, {missing} missing")
     proposal = {k: v for k, v in draft.items() if k != "refused"}  # the count is ours, never sent to the TMS
-    return _propose(conn, conv, proposal | {"city": draft["city"] or conv["city"]}, conv["language"])
+    # A typed city wins; else the pincode's city, so a Bengaluru pincode is never shown with the shipment's Mumbai.
+    city = draft["city"] or agent.city_of(draft["pincode"]) or conv["city"]
+    return _propose(conn, conv, proposal | {"city": city}, conv["language"])
 
 
 def _propose(conn, conv, proposal: dict, lang: str) -> Turn:
