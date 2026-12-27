@@ -15,9 +15,9 @@ USD_IN, USD_OUT = 0.30 / 1e6, 2.50 / 1e6
 INR_PER_USD = 90  # ponytail: fixed rate, fine for a cost estimate
 
 CHOICES = ["reattempt", "return", "pay_online", "yes", "no", "discount", "unclear"]
-DAYS = ["today", "tomorrow", "day_after", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "none"]
 SLOTS = ["morning", "afternoon", "evening", "none"]
-WEEKDAYS = DAYS[3:10]
+# No day: given the chance, the model guessed "today" when the customer named none. Days come only from the customer's
+# own words, read by the rules (the model is called only when they found no day), so the customer is asked for one.
 # What each answer means, in words the rules already understand.
 AS_WORDS = {"return": "return it", "pay_online": "pay online", "yes": "yes", "no": "no", "discount": "discount"}
 
@@ -35,11 +35,11 @@ def mask(text: str, name: str | None) -> str:
     return text
 
 
-def _prompt(text: str, reason: str, asking: str, weekday: int) -> str:
+def _prompt(text: str, reason: str, asking: str) -> str:
     return f"""You read one chat message from an Indian customer whose cash-on-delivery parcel was not delivered ({reason}).
-We last asked them for: {asking}. Today is {WEEKDAYS[weekday].title()}. The message may be English, Hinglish, Hindi or Tamil.
+We last asked them for: {asking}. The message may be English, Hinglish, Hindi or Tamil.
 Pick what they want:
-- reattempt: deliver it again. Give the day and slot if they said one (morning 9-12, afternoon 12-4, evening 4-8), else "none".
+- reattempt: deliver it again. Give the time slot they want (morning 9-12, afternoon 12-4, evening 4-8), or "none".
 - return: send the order back, they don't want it.
 - pay_online: pay online instead of cash.
 - yes / no: a plain answer to what we asked.
@@ -48,12 +48,11 @@ Pick what they want:
 Message: <<<{text}>>>"""
 
 
-def understand(text: str, *, reason: str, asking: str, name: str | None, weekday: int) -> tuple[dict | None, dict | None]:
+def understand(text: str, *, reason: str, asking: str, name: str | None) -> tuple[dict | None, dict | None]:
     """(answer, usage). The answer is None when the call fails or the reply is not one of the listed values."""
-    schema = {"type": "object", "required": ["choice", "day", "slot"], "properties": {
-        "choice": {"type": "string", "enum": CHOICES}, "day": {"type": "string", "enum": DAYS},
-        "slot": {"type": "string", "enum": SLOTS}}}
-    body = {"contents": [{"role": "user", "parts": [{"text": _prompt(mask(text, name), reason, asking, weekday)}]}],
+    schema = {"type": "object", "required": ["choice", "slot"], "properties": {
+        "choice": {"type": "string", "enum": CHOICES}, "slot": {"type": "string", "enum": SLOTS}}}
+    body = {"contents": [{"role": "user", "parts": [{"text": _prompt(mask(text, name), reason, asking)}]}],
             "generationConfig": {"temperature": 0, "maxOutputTokens": 60, "responseMimeType": "application/json",
                                  "responseJsonSchema": schema, "thinkingConfig": {"thinkingLevel": "minimal"}}}
     try:
@@ -70,15 +69,12 @@ def understand(text: str, *, reason: str, asking: str, name: str | None, weekday
         answer = json.loads(data["candidates"][0]["content"]["parts"][0]["text"])
     except (KeyError, IndexError, TypeError, ValueError):
         return None, usage
-    ok = (isinstance(answer, dict) and answer.get("choice") in CHOICES and answer.get("day") in DAYS
-          and answer.get("slot") in SLOTS)
+    ok = isinstance(answer, dict) and answer.get("choice") in CHOICES and answer.get("slot") in SLOTS
     return (answer if ok else None), usage
 
 
 def as_words(answer: dict) -> str | None:
-    """The answer as words the rules read ("wednesday afternoon", "return it"), or None when there is nothing to act on."""
+    """The answer as words the rules read ("evening", "return it"), or None when there is nothing to act on."""
     if answer["choice"] == "reattempt":
-        day = {"none": "", "day_after": "day after tomorrow"}.get(answer["day"], answer["day"])
-        slot = "" if answer["slot"] == "none" else answer["slot"]
-        return f"{day} {slot}".strip() or None
+        return None if answer["slot"] == "none" else answer["slot"]
     return AS_WORDS.get(answer["choice"])

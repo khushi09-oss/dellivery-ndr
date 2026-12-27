@@ -47,25 +47,26 @@ def test_mask_hides_numbers_and_the_customer_name():
 
 
 def test_only_a_listed_choice_is_accepted(model):
-    for bad in [{"choice": "refund_now", "day": "none", "slot": "none"}, {"choice": "reattempt", "day": "someday", "slot": "none"}, "not json"]:
+    for bad in [{"choice": "refund_now", "slot": "none"}, {"choice": "reattempt", "slot": "night"}, "not json"]:
         model(answer=bad)
-        answer, _ = llm.understand("whenever you like", reason="CUSTOMER_NOT_REACHABLE", asking="a day and slot", name=None, weekday=0)
+        answer, _ = llm.understand("whenever you like", reason="CUSTOMER_NOT_REACHABLE", asking="a day and slot", name=None)
         assert answer is None
 
 
 def test_unclear_wording_is_proposed_from_the_model_and_written_only_after_yes(fake, model):
-    m = model(answer={"choice": "reattempt", "day": "wednesday", "slot": "afternoon"})
-    awb, cid, replies = chat(fake, "CUSTOMER_NOT_REACHABLE", "I'll be home once my office closes")
-    assert state(cid) == "confirming" and fake.applied == []  # a proposal, not a write
-    assert "23 Dec, afternoon" in replies[0][0]  # Wednesday, from Monday 21 Dec
-    assert row("SELECT intent FROM messages WHERE conversation_id = %s AND sender = 'customer'", cid)[0].startswith("AI read:")
+    m = model(answer={"choice": "reattempt", "slot": "afternoon"})
+    awb, cid, replies = chat(fake, "CUSTOMER_NOT_REACHABLE", "I'll be home once my office closes", "wednesday")
+    assert replies[0] == [agent.say("ask_day", "en")]  # the slot from the model; the day only from the customer
+    assert row("SELECT intent FROM messages WHERE conversation_id = %s AND sender = 'customer' ORDER BY id LIMIT 1",
+               cid)[0].startswith("AI read: afternoon")
+    assert state(cid) == "confirming" and fake.applied == [] and "23 Dec, afternoon" in replies[1][0]  # a proposal, not a write
     say(cid, "yes")
     assert written(fake, "reattempt") == [{"date": "2026-12-23", "slot": "afternoon"}]
     assert len(m.sent) == 1  # "yes" was read by the rules: no second call
 
 
 def test_what_is_sent_has_no_number_or_name(fake, model):
-    m = model(answer={"choice": "unclear", "day": "none", "slot": "none"})
+    m = model(answer={"choice": "unclear", "slot": "none"})
     chat(fake, "CUSTOMER_NOT_REACHABLE", "Kavya speaking, my other number is 9123456780, whenever you like", name="Kavya Sharma")
     sent = json_dumps(m.sent[0])
     assert "9123456780" not in sent and "Kavya" not in sent and "[name]" in sent
@@ -82,7 +83,7 @@ def test_model_down_or_slow_gives_the_same_reply_as_without_it(fake, model, monk
 
 
 def test_stop_and_addresses_never_reach_the_model(fake, model):
-    m = model(answer={"choice": "unclear", "day": "none", "slot": "none"})
+    m = model(answer={"choice": "unclear", "slot": "none"})
     chat(fake, "CUSTOMER_NOT_REACHABLE", "STOP")
     chat(fake, "ADDRESS_ISSUE", "you people never get it right")  # address chats are never sent
     chat(fake, "CUSTOMER_REFUSED", "near the blue gate, opposite the school")  # landmark-like text
@@ -90,29 +91,35 @@ def test_stop_and_addresses_never_reach_the_model(fake, model):
 
 
 def test_a_return_from_the_model_still_needs_a_yes(fake, model):
-    m = model(answer={"choice": "return", "day": "none", "slot": "none"})
+    m = model(answer={"choice": "return", "slot": "none"})
     awb, cid, replies = chat(fake, "CUSTOMER_REFUSED", "my brother ordered it by mistake, we have one already")
     assert len(m.sent) == 1 and replies[0] == [agent.say("confirm_rto", "en", brand="Wakefit")] and fake.applied == []
 
 
 def test_model_cost_counts_in_cost_per_rescue(fake, model):
-    model(answer={"choice": "reattempt", "day": "tomorrow", "slot": "evening"}, usage=(1000, 100))
-    chat(fake, "CUSTOMER_NOT_REACHABLE", "I'll be free once my shift ends", "yes", brand="CostTestBrand")
+    model(answer={"choice": "reattempt", "slot": "evening"}, usage=(1000, 100))
+    chat(fake, "CUSTOMER_NOT_REACHABLE", "I'll be free once my shift ends", "tomorrow", "yes", brand="CostTestBrand")
     m = ops.metrics(brand="CostTestBrand")
     cost = (1000 * 0.30 + 100 * 2.50) / 1e6 * llm.INR_PER_USD  # paid-tier list price
     assert m["rescued"] == 1 and m["cost_inr_total"] == pytest.approx(cost) and m["cost_per_rescue_inr"] == round(cost, 2)
 
 
 def test_the_model_never_answers_a_yes_no_question_so_it_can_never_confirm_a_write(fake, model):
-    m = model(answer={"choice": "yes", "day": "none", "slot": "none"})
+    m = model(answer={"choice": "yes", "slot": "none"})
     awb, cid, replies = chat(fake, "CUSTOMER_NOT_REACHABLE", "tomorrow evening", "sounds good to me")
     assert state(cid) == "confirming" and fake.applied == [] and m.sent == []
-    model(answer={"choice": "return", "day": "none", "slot": "none"})
+    model(answer={"choice": "return", "slot": "none"})
     awb, cid, _ = chat(fake, "CUSTOMER_REFUSED", "return it", "hmm whatever you think")  # a return is waiting for yes
     assert state(cid) == "confirming" and fake.applied == []
 
 
 def test_an_address_being_collected_never_reaches_the_model(fake, model):
-    m = model(answer={"choice": "unclear", "day": "none", "slot": "none"})
+    m = model(answer={"choice": "unclear", "slot": "none"})
     chat(fake, "COD_NOT_READY", "Flat 9, Lake View Road, 560038", "whatever is easiest for you")  # an address draft is open
     assert m.sent == []
+
+
+def test_a_day_from_the_model_is_never_used(fake, model):
+    model(answer={"choice": "reattempt", "day": "today", "slot": "evening"})  # a guessed day, even if the model sends one
+    awb, cid, replies = chat(fake, "CUSTOMER_NOT_REACHABLE", "I'll be home once my office closes")
+    assert replies[0] == [agent.say("ask_day", "en")] and state(cid) == "collecting"

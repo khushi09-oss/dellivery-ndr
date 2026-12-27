@@ -221,7 +221,7 @@ def _decide(conn, conv: dict, text: str, from_model: bool = False) -> Turn:
     # confirm a write), and never for an address: not in address chats, not while one is collected, not address-like.
     if not from_model and llm.enabled() and state != "confirming" and conv["reason_code"] != "ADDRESS_ISSUE" and (
             draft.get("type") != "address" and not (address["landmark"] or agent.HOUSE_WORD.search(text))):
-        turn = _ask_model(conn, conv, text, draft, now)
+        turn = _ask_model(conn, conv, text, draft)
         if turn:
             return turn
     question = say("ask_address" if draft.get("type") == "address" else agent.reason_question(conv["reason_code"]))
@@ -234,14 +234,13 @@ ASKING = {  # what we last asked, in plain English, for the model
 }
 
 
-def _ask_model(conn, conv: dict, text: str, draft: dict, now) -> Turn | None:
+def _ask_model(conn, conv: dict, text: str, draft: dict) -> Turn | None:
     """The model's answer, handled like the customer's own words: still a proposal that needs their yes."""
     if draft.get("type") == "reattempt":
         asking = "a day and time slot for another delivery"
     else:
         asking = ASKING.get(conv["reason_code"], "a day and time slot for another delivery")
-    answer, usage = llm.understand(text, reason=conv["reason_code"], asking=asking, name=conv["customer_first_name"],
-                                   weekday=now.weekday())
+    answer, usage = llm.understand(text, reason=conv["reason_code"], asking=asking, name=conv["customer_first_name"])
     if usage:  # tokens and cost only, never the text
         conn.execute("INSERT INTO model_calls (conversation_id, tokens_in, tokens_out, cost_inr) VALUES (%s, %s, %s, %s)",
                      (conv["id"], usage["tokens_in"], usage["tokens_out"], usage["cost_inr"]))

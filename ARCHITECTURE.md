@@ -82,5 +82,5 @@ Schema changes only add things, so rolling back to an older deploy loses no data
 
 - Called only when the rules find nothing in a message, at most once per message. Never for STOP, abuse, addresses (address chats, an address being collected, address-like text), and never while a proposal waits for yes/no: only the customer's own words confirm a write.
 - Sends the message with every digit turned into `#` and the customer's first name replaced, plus the NDR reason and what we last asked.
-- The reply must be JSON from a fixed list (reattempt with day and slot, return, pay online, yes, no, discount, unclear). It is turned into words the rules read ("wednesday afternoon", "return it") and handled like the customer's own words, so it can only lead to a proposal that needs a yes.
+- The reply must be JSON from a fixed list (reattempt with a time slot, return, pay online, yes, no, discount, unclear). The model never picks the day: given the chance it guessed "today" when the customer named none, so the day only ever comes from the customer's words and is otherwise asked for. The answer is turned into words the rules read ("evening", "return it") and handled like the customer's own words, so it can only lead to a proposal that needs a yes.
 - Tokens per call go to `model_calls` (no text), which the console's cost per rescue sums.

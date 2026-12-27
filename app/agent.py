@@ -30,7 +30,8 @@ HINGLISH = {"hai", "hain", "nahi", "nahin", "haan", "kal", "parso", "aaj", "suba
             "tha", "thi", "ko", "ka", "ki", "se", "wala", "chahiye", "galat", "paas", "bhai",
             # question and filler words, so "discount milega kya?" keeps a Hinglish chat in Hinglish
             "kya", "kab", "kaise", "kyun", "kyu", "milega", "milegi", "hoga", "hogi", "aayega", "aayegi", "bhi", "aur",
-            "abhi", "wapas", "karna", "karunga", "dunga", "accha", "acha", "achha", "kuch", "kitna", "bataiye", "batao"}
+            "abhi", "wapas", "karna", "karunga", "dunga", "accha", "acha", "achha", "kuch", "kitna", "bataiye", "batao",
+            "ke", "baad", "pehle", "aa", "aana", "jana", "jaana", "raha", "rahi", "rahe", "hoon", "lena", "dena"}
 
 
 def _has(text: str, word: str) -> bool:
