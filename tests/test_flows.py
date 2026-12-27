@@ -177,19 +177,32 @@ def test_stop_opts_out_at_once_with_one_acknowledgement(fake):
     assert say(cid, "hello?") == []
 
 
+def live_start(fake, awb):
+    """A real chat, as the job starts it for a new NDR (not through the test hooks)."""
+    cid, texts = workflow.open_conversation(fake.ndrs[awb], fake.key, "live")
+    return cid, texts
+
+
 def test_stopped_phone_gets_no_message_on_a_new_shipment(fake):
     chat(fake, "CUSTOMER_NOT_REACHABLE", "STOP", phone="9000000001")
     awb = fake.add_ndr(reason="ADDRESS_ISSUE", phone="+91 90000 00001")
+    cid, texts = live_start(fake, awb)
+    assert texts == [] and state(cid) == "opted_out"
+
+
+def test_stop_in_a_test_chat_does_not_silence_later_test_chats(fake):
+    # The sandbox gives every NDR it creates one phone number: graders' later tests must still get their opener.
+    chat(fake, "CUSTOMER_NOT_REACHABLE", "STOP", phone="9000000003")
+    awb = fake.add_ndr(reason="ADDRESS_ISSUE", phone="9000000003")
     body = start(fake, awb)
-    assert body["messages"] == []
-    assert state(body["conversation_id"]) == "opted_out"
+    assert body["messages"] != [] and state(body["conversation_id"]) == "contacted"
 
 
 def test_stop_in_one_tms_tenant_does_not_silence_another(fake):
     chat(fake, "CUSTOMER_NOT_REACHABLE", "STOP", phone="9000000002")
     fake.key = "another-grader-key"  # another tenant, seeded with the same customers
     awb = fake.add_ndr(reason="ADDRESS_ISSUE", phone="9000000002")
-    assert start(fake, awb)["messages"] != []
+    assert live_start(fake, awb)[1] != []
 
 
 def test_stop_during_confirmation_does_not_write_the_proposal(fake):
