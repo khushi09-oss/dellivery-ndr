@@ -307,7 +307,7 @@ function Metrics({ filters, onAuthError }: { filters: Filters; onAuthError: (e: 
       </table>
       <dl className="kv">
         <div><dt>Median time to resolve</dt><dd className="measured">{m.median_minutes_to_resolve === null ? "–" : m.median_minutes_to_resolve < 1 ? "Under 1 min" : `${count(Math.round(m.median_minutes_to_resolve))} min`}</dd></div>
-        <div><dt>Cost per rescue<span className="note">AI spend divided by rescued parcels ({inr(m.cost_inr_total)} in all)</span></dt><dd className="measured">{m.cost_per_rescue_inr === null ? "–" : inr(m.cost_per_rescue_inr)}</dd></div>
+        <div><dt>Cost per rescue<span className="note">AI spend divided by rescued parcels ({inr(m.cost_inr_total)} in all, at Gemini paid-tier list price)</span></dt><dd className="measured">{m.cost_per_rescue_inr === null ? "–" : inr(m.cost_per_rescue_inr)}</dd></div>
       </dl>
     </main>
   );
