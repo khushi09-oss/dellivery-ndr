@@ -26,7 +26,7 @@ export interface ListItem {
   needs_attention: boolean; attention_reason: AttentionReason; source: "eval" | "demo" | "live"; read_only: boolean;
 }
 
-export interface TimelineEvent { type: string; detail: string; at: string }
+export interface TimelineEvent { type: string; detail: string | null; at: string } // the server sends null when a step has no note (TAKEOVER, HANDBACK, …)
 export interface Detail {
   conversation_id: string; source: ListItem["source"]; read_only: boolean; state: State; language: Lang; pending: Pending;
   customer_first_name: string; phone_masked: string; needs_attention: boolean; attention_reason: AttentionReason;

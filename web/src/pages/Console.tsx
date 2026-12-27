@@ -174,9 +174,10 @@ const EVENT_TEXT: Record<string, string> = {
 };
 /** The step's name, then the server's short note; a reason code becomes its plain name. */
 const eventLine = (e: TimelineEvent) => {
-  const detail = e.detail in REASONS ? REASONS[e.detail as keyof typeof REASONS]
+  const note = e.detail ?? ""; // null when the step has no note (TAKEOVER, HANDBACK, …)
+  const detail = note in REASONS ? REASONS[note as keyof typeof REASONS]
     // "reattempt 2026-12-26 evening" reads as "re-attempt on Sat, 26 Dec, evening"
-    : e.detail.replace(/^reattempt (\d{4}-\d{2}-\d{2})\b ?/, (_, ymd: string) => `re-attempt on ${dateLabel(ymd, "en")}, `).replace(/, $/, "");
+    : note.replace(/^reattempt (\d{4}-\d{2}-\d{2})\b ?/, (_, ymd: string) => `re-attempt on ${dateLabel(ymd, "en")}, `).replace(/, $/, "");
   return [EVENT_TEXT[e.type] || e.type, detail].filter(Boolean).join(": ");
 };
 const eventTone = (t: string) => (["WRITE_UNKNOWN", "WRITE_REJECTED", "HANDED_TO_OPS"].includes(t) ? "bad" : ["WRITE_OK", "WRITE_RECONCILED"].includes(t) ? "ok" : ["TAKEOVER", "HANDBACK"].includes(t) ? "person" : "");
