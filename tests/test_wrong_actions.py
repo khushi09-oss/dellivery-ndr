@@ -161,3 +161,9 @@ def test_yes_with_the_same_words_confirms(fake):
 def test_please_stop_is_stop(fake):
     cid, _ = talk(fake, "CUSTOMER_NOT_REACHABLE", "please stop")
     assert state(cid) == "opted_out"
+
+
+def test_an_insult_about_the_courier_is_not_abuse(fake):
+    for text in ["the courier is an idiot", "courier wala pagal hai kya", "bloody hell, i was home!"]:
+        cid, _ = talk(fake, "CUSTOMER_NOT_REACHABLE", text)
+        assert state(cid) != "closed", text
